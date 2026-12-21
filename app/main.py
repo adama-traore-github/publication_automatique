@@ -1,11 +1,23 @@
 """FastAPI application entry point."""
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import PlainTextResponse
+from pathlib import Path
 
 from . import models, services
 from .tiktok_client import get_client, TikTokApiError
 
 app = FastAPI(title="TikTok Publisher API", version="0.1.0")
+
+VERIFICATION_FILE = Path(__file__).resolve().parent.parent / "tiktokC6vpwFRaaGXIf0C4rdx84gIrOIZoLaQI.txt"
+
+
+@app.get("/tiktokC6vpwFRaaGXIf0C4rdx84gIrOIZoLaQI.txt", response_class=PlainTextResponse)
+async def tiktok_verification():
+    """Sert le fichier de vérification de domaine TikTok."""
+    if not VERIFICATION_FILE.exists():
+        raise HTTPException(status_code=404, detail="Verification file not found")
+    return VERIFICATION_FILE.read_text()
 
 
 def _token_configured() -> bool:
