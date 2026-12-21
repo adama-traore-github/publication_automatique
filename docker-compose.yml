@@ -2,12 +2,14 @@ services:
   tiktok-publisher:
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: Dockerfile
     ports:
       - "8000:8000"
     environment:
       - TIKTOK_ACCESS_TOKEN=${TIKTOK_ACCESS_TOKEN}
       - TIKTOK_OPEN_ID=${TIKTOK_OPEN_ID}
+    env_file:
+      - .env
     volumes:
       - .:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000

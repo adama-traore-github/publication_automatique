@@ -21,8 +21,7 @@ Tiktok/
 │   ├── models.py        # Pydantic models
 │   └── services/
 │       └── publisher.py # Logique de publication
-├── docker/
-│   └── Dockerfile
+├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
 ├── TUTORIAL_TOKEN.md     # Obtenir et rafraîchir les tokens OAuth
