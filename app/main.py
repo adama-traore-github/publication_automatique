@@ -1,4 +1,4 @@
-"""Point d'entrée minimaliste de l'API FastAPI tchatoo (architecture SOLID)."""
+"""Point d'entrée minimaliste de l'API FastAPI Social Publisher (architecture SOLID)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="tchatoo - Social Publishing API",
+        title="Social Publisher API",
         version="0.3.0",
         lifespan=lifespan,
     )

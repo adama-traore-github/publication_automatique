@@ -28,9 +28,9 @@ MEDIA_CONTENT_TYPES = {
 async def home():
     return """<!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>tchatoo — Social Publishing</title></head>
+<head><meta charset="utf-8"><title>Social Publisher</title></head>
 <body style="font-family:sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6">
-  <h1>tchatoo</h1>
+  <h1>Social Publisher</h1>
   <p>Application de publication de vidéos, d'images uniques et de carrousels photo sur vos comptes TikTok et Pages Facebook via les API officielles.</p>
   <p>
     <a href="/terms">Conditions d'utilisation</a> ·
@@ -68,16 +68,16 @@ async def health(settings: Settings = Depends(get_settings)):
 async def terms_of_service():
     return """<!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Conditions d'utilisation - tchatoo</title></head>
+<head><meta charset="utf-8"><title>Conditions d'utilisation - Social Publisher</title></head>
 <body style="font-family:sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6">
-  <h1>Conditions d'utilisation — tchatoo</h1>
-  <p><strong>tchatoo</strong> est un outil de publication de vidéos, d'images et de carrousels photo vers TikTok et Facebook via leurs API officielles.</p>
+  <h1>Conditions d'utilisation</h1>
+  <p>Ce service permet de publier des vidéos, des images et des carrousels photo vers TikTok et Facebook via leurs API officielles.</p>
   <h2>1. Utilisation autorisée</h2>
   <p>L'utilisateur s'engage à ne publier que des contenus dont il détient les droits et conformes aux règles communautaires des plateformes cibles.</p>
   <h2>2. Connexion aux plateformes</h2>
   <p>L'authentification TikTok repose sur OAuth 2.0 (Login Kit). L'utilisateur peut révoquer l'accès à tout moment depuis les paramètres de son compte.</p>
   <h2>3. Responsabilité</h2>
-  <p>Le service est fourni « en l'état ». tchatoo n'est affilié ni à TikTok/ByteDance ni à Meta.</p>
+  <p>Le service est fourni « en l'état » et n'est affilié ni à TikTok/ByteDance ni à Meta.</p>
 </body>
 </html>"""
 
@@ -86,10 +86,10 @@ async def terms_of_service():
 async def privacy_policy():
     return """<!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Politique de confidentialité - tchatoo</title></head>
+<head><meta charset="utf-8"><title>Politique de confidentialité - Social Publisher</title></head>
 <body style="font-family:sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6">
-  <h1>Politique de confidentialité — tchatoo</h1>
-  <p>Cette page décrit comment <strong>tchatoo</strong> traite les données lors de l'utilisation des API TikTok et Meta.</p>
+  <h1>Politique de confidentialité</h1>
+  <p>Cette page décrit comment ce service traite les données lors de l'utilisation des API TikTok et Meta.</p>
   <h2>1. Données traitées</h2>
   <ul>
     <li>Identifiant de compte (<code>open_id</code> / <code>page_id</code>) et jetons nécessaires à la publication.</li>
@@ -98,7 +98,7 @@ async def privacy_policy():
   <h2>2. Finalité et conservation</h2>
   <p>Les jetons servent uniquement à publier les contenus demandés. Les images uploadées temporairement pour <code>PULL_FROM_URL</code> sont supprimées automatiquement après expiration (30 minutes par défaut). Aucune donnée n'est vendue ni partagée avec des tiers.</p>
   <h2>3. Révocation</h2>
-  <p>Vous pouvez révoquer l'autorisation de tchatoo à tout moment dans les paramètres de sécurité de votre compte TikTok ou Meta.</p>
+  <p>Vous pouvez révoquer l'autorisation à tout moment dans les paramètres de sécurité de votre compte TikTok ou Meta.</p>
 </body>
 </html>"""
 

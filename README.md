@@ -1,4 +1,4 @@
-# tchatoo — TikTok & Facebook Publishing Pipeline
+# Social Publisher — TikTok & Facebook Publishing Pipeline
 
 API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos, image unique et carrousels photo).
 
@@ -43,7 +43,8 @@ Tiktok/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
-├── TUTORIAL_TOKEN.md          # Obtenir et rafraîchir les tokens OAuth
+├── TUTORIAL_TOKEN.md          # Obtenir et rafraîchir les tokens OAuth TikTok
+├── TUTORIAL_FACEBOOK.md       # Token permanent Meta Business (System User)
 ├── refresh_token.py           # Rafraîchit l'access token TikTok
 ├── .env.example
 └── README.md
@@ -82,7 +83,7 @@ Voir `.env.example` :
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| `GET` | `/` | Non | Page d'accueil tchatoo (Website URL) |
+| `GET` | `/` | Non | Page d'accueil (Website URL) |
 | `GET` | `/health` | Non | Health check & état config |
 | `GET` | `/tiktok{token}.txt` | Non | Sert les fichiers de vérification de domaine TikTok à la racine |
 | `GET` | `/terms` | Non | Conditions d'utilisation |
@@ -116,7 +117,7 @@ Voir `.env.example` :
 curl -X POST https://publication-automatique.onrender.com/publish/video/upload \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./video.mp4" \
-  -F "description=Ma vidéo locale #tchatoo" \
+  -F "description=Ma vidéo locale #exemple" \
   -F "privacy_level=SELF_ONLY"
 ```
 
@@ -205,3 +206,5 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/reel 
   -F "scheduled_publish_time=$(( $(date +%s) + 3600 ))"
 
 Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*. `scheduled_publish_time` (timestamp Unix, 10 min à 29 jours) est accepté sur `/text`, `/photos/upload`, `/video/upload` et `/reel`.
+
+La procédure complète pour créer un token Meta permanent (sans expiration) et ajouter plusieurs Pages est décrite dans [TUTORIAL_FACEBOOK.md](TUTORIAL_FACEBOOK.md).
