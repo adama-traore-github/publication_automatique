@@ -12,7 +12,7 @@ API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos,
 - Authentification obligatoire par en-tête `X-API-Key` (fail-closed)
 - Validation stricte des limites UTF-16 TikTok (`title` ≤ 90 et `description` ≤ 4000 pour les photos, `description` ≤ 2200 pour les vidéos)
 - Routes légales & OAuth prêtes pour TikTok for Developers (`/terms`, `/privacy`, `/auth/callback`)
-- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos) et vidéo locale
+- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos), vidéo locale (+ miniature `thumb`), **Stories** photo/vidéo, **Reels** (publié / brouillon / programmé) et **programmation** (`scheduled_publish_time`)
 
 ## Structure du projet (architecture SOLID)
 
@@ -95,9 +95,12 @@ Voir `.env.example` :
 | `POST` | `/publish/carousel` | `X-API-Key` | Publie 1 image ou un carrousel depuis des URLs vérifiées |
 | `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) |
-| `POST` | `/facebook/publish/text` | `X-API-Key` | Publie un texte (avec lien optionnel) sur une Page Facebook |
-| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) |
-| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) |
+| `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) |
+| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) |
+| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) |
+| `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) |
+| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé) |
+| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`) |
 
 ## Contrainte TikTok importante
 
@@ -187,4 +190,18 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/video
   -F "description=Description de la vidéo"
 ```
 
-Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*.
+# Publier une Photo Story / Video Story
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/story/photo \
+  -H "X-API-Key: $API_KEY" -F "file=@./story.jpg"
+
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/story/video \
+  -H "X-API-Key: $API_KEY" -F "file=@./story.mp4"
+
+# Publier ou programmer un Reel (timestamp Unix : 10 min à 29 jours dans le futur)
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/reel \
+  -H "X-API-Key: $API_KEY" \
+  -F "file=@./reel.mp4" \
+  -F "description=Mon nouveau Reel !" \
+  -F "scheduled_publish_time=$(( $(date +%s) + 3600 ))"
+
+Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*. `scheduled_publish_time` (timestamp Unix, 10 min à 29 jours) est accepté sur `/text`, `/photos/upload`, `/video/upload` et `/reel`.

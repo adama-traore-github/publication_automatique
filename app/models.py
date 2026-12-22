@@ -1,6 +1,7 @@
 """Modèles Pydantic pour les requêtes de publication."""
 
 from enum import Enum
+import time
 from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
@@ -164,12 +165,41 @@ class HealthResponse(BaseModel):
     public_base_url_configured: bool
 
 
+MIN_FB_SCHEDULE_OFFSET_SEC = 10 * 60  # 10 min minimum
+MAX_FB_SCHEDULE_OFFSET_SEC = 29 * 24 * 3600  # 29 jours maximum (commun Meta)
+
+
+def validate_fb_schedule_time(value: int | None) -> int | None:
+    """Valide un timestamp Unix de programmation Meta (10 min à 29 jours)."""
+    if value is None:
+        return None
+    now = int(time.time())
+    if value < now + MIN_FB_SCHEDULE_OFFSET_SEC:
+        raise ValueError(
+            "scheduled_publish_time doit être au moins 10 minutes dans le futur (timestamp Unix)."
+        )
+    if value > now + MAX_FB_SCHEDULE_OFFSET_SEC:
+        raise ValueError(
+            "scheduled_publish_time ne peut pas dépasser 29 jours dans le futur."
+        )
+    return value
+
+
 class FacebookTextRequest(BaseModel):
     """Requête de publication d'un post texte (ou lien) sur une Page Facebook."""
 
     message: str = Field(..., min_length=1, max_length=63206)
     link: HttpUrl | None = None
     page_id: str | None = Field(default=None, pattern=r"^\d{5,30}$")
+    scheduled_publish_time: int | None = Field(
+        default=None,
+        description="Timestamp Unix optionnel (10 min à 29 jours dans le futur)",
+    )
+
+    @field_validator("scheduled_publish_time")
+    @classmethod
+    def check_schedule_time(cls, value: int | None) -> int | None:
+        return validate_fb_schedule_time(value)
 
 
 class FacebookPublishResponse(BaseModel):

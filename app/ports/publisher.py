@@ -57,6 +57,7 @@ class SocialTextPublisher(Protocol):
         message: str,
         *,
         link: str | None = None,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse: ...
 
@@ -68,6 +69,7 @@ class SocialPhotosPublisher(Protocol):
         images: list[tuple[bytes, str, str]],
         *,
         caption: str | None = None,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse: ...
 
@@ -83,6 +85,39 @@ class SocialVideoPublisher(Protocol):
         title: str | None = None,
         description: str | None = None,
         thumbnail: tuple[bytes, str, str] | None = None,
+        scheduled_publish_time: int | None = None,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse: ...
+
+
+@runtime_checkable
+class SocialStoryPublisher(Protocol):
+    async def publish_photo_story(
+        self,
+        image_bytes: bytes,
+        filename: str,
+        content_type: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse: ...
+
+    async def publish_video_story(
+        self,
+        video_bytes: bytes,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse: ...
+
+
+@runtime_checkable
+class SocialReelPublisher(Protocol):
+    async def publish_reel(
+        self,
+        video_bytes: bytes,
+        *,
+        description: str | None = None,
+        draft: bool = False,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse: ...
 

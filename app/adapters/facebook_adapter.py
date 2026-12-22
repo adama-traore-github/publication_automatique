@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from ..core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
-from ..models import FacebookPageInfo, FacebookPublishResponse
+from ..models import FacebookPageInfo, FacebookPublishResponse, validate_fb_schedule_time
 from .http_utils import safe_json_error_summary
 
 GRAPH_BASE = "https://graph.facebook.com"
@@ -122,11 +122,67 @@ class FacebookPageAdapter:
             for p in data.get("data", [])
         ]
 
+    def _apply_schedule(self, data: dict[str, Any], scheduled_publish_time: int | None) -> bool:
+        """Applique la programmation Meta (`published=false` + timestamp) si demandée."""
+        if scheduled_publish_time is None:
+            return False
+        try:
+            ts = validate_fb_schedule_time(scheduled_publish_time)
+        except ValueError as exc:
+            raise MediaValidationError(str(exc)) from exc
+        data["published"] = "false"
+        data["scheduled_publish_time"] = str(ts)
+        return True
+
+    async def _rupload_start_and_transfer(
+        self,
+        edge: str,
+        target_id: str,
+        page_token: str,
+        video_bytes: bytes,
+    ) -> str:
+        """Phases 1 & 2 (start + rupload binaire) communes aux Video Stories et Reels."""
+        if not video_bytes:
+            raise MediaValidationError("Fichier vidéo vide.")
+        start_res = await self._request(
+            "POST",
+            f"/{target_id}/{edge}",
+            data={"upload_phase": "start", "access_token": page_token},
+        )
+        video_id = start_res.get("video_id")
+        upload_url = start_res.get("upload_url")
+        if not video_id or not upload_url:
+            raise ExternalServiceError(
+                f"Meta n'a pas retourné video_id/upload_url pour /{edge}."
+            )
+        headers = {
+            "Authorization": f"OAuth {page_token}",
+            "offset": "0",
+            "file_size": str(len(video_bytes)),
+        }
+        try:
+            resp = await self._http.post(
+                upload_url,
+                headers=headers,
+                content=video_bytes,
+                timeout=180.0,
+            )
+        except httpx.HTTPError as exc:
+            raise ExternalServiceError(
+                f"Erreur réseau pendant l'upload /{edge}: {exc.__class__.__name__}"
+            ) from exc
+        if resp.status_code >= 400:
+            raise ExternalServiceError(
+                f"Échec upload binaire /{edge}: HTTP {resp.status_code} ({safe_json_error_summary(resp)})"
+            )
+        return str(video_id)
+
     async def publish_text(
         self,
         message: str,
         *,
         link: str | None = None,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse:
         target_id = self._resolve_page_id(page_id)
@@ -134,11 +190,12 @@ class FacebookPageAdapter:
         data: dict[str, Any] = {"message": message, "access_token": page_token}
         if link:
             data["link"] = link
+        scheduled = self._apply_schedule(data, scheduled_publish_time)
         res = await self._request("POST", f"/{target_id}/feed", data=data)
         return FacebookPublishResponse(
             post_id=res.get("id"),
             page_id=target_id,
-            detail="Post texte publié sur Facebook",
+            detail="Post texte programmé sur Facebook" if scheduled else "Post texte publié sur Facebook",
         )
 
     async def publish_photos(
@@ -146,6 +203,7 @@ class FacebookPageAdapter:
         images: list[tuple[bytes, str, str]],
         *,
         caption: str | None = None,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse:
         if not images:
@@ -162,6 +220,7 @@ class FacebookPageAdapter:
             data: dict[str, Any] = {"access_token": page_token, "published": "true"}
             if caption:
                 data["caption"] = caption
+            scheduled = self._apply_schedule(data, scheduled_publish_time)
             res = await self._request(
                 "POST",
                 f"/{target_id}/photos",
@@ -172,7 +231,7 @@ class FacebookPageAdapter:
             return FacebookPublishResponse(
                 post_id=res.get("post_id") or res.get("id"),
                 page_id=target_id,
-                detail="Image publiée sur Facebook",
+                detail="Image programmée sur Facebook" if scheduled else "Image publiée sur Facebook",
             )
 
         attached_media: list[dict[str, str]] = []
@@ -197,11 +256,13 @@ class FacebookPageAdapter:
         }
         if caption:
             feed_data["message"] = caption
+        scheduled = self._apply_schedule(feed_data, scheduled_publish_time)
         res = await self._request("POST", f"/{target_id}/feed", data=feed_data)
+        action = "programmé" if scheduled else "publié"
         return FacebookPublishResponse(
             post_id=res.get("id"),
             page_id=target_id,
-            detail=f"Carrousel ({len(images)} images) publié sur Facebook",
+            detail=f"Carrousel ({len(images)} images) {action} sur Facebook",
         )
 
     async def publish_video(
@@ -213,6 +274,7 @@ class FacebookPageAdapter:
         title: str | None = None,
         description: str | None = None,
         thumbnail: tuple[bytes, str, str] | None = None,
+        scheduled_publish_time: int | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse:
         if not video_bytes:
@@ -224,6 +286,7 @@ class FacebookPageAdapter:
             data["title"] = title
         if description:
             data["description"] = description
+        scheduled = self._apply_schedule(data, scheduled_publish_time)
         files: dict[str, Any] = {"source": (filename, video_bytes, content_type)}
         if thumbnail is not None:
             thumb_bytes, thumb_name, thumb_mime = thumbnail
@@ -236,8 +299,120 @@ class FacebookPageAdapter:
             video=True,
             timeout=180.0,
         )
+        action = "programmée" if scheduled else "publiée"
         return FacebookPublishResponse(
             post_id=res.get("id"),
             page_id=target_id,
-            detail="Vidéo publiée sur Facebook" + (" avec miniature" if thumbnail else ""),
+            detail=f"Vidéo {action} sur Facebook" + (" avec miniature" if thumbnail else ""),
+        )
+
+    async def publish_photo_story(
+        self,
+        image_bytes: bytes,
+        filename: str,
+        content_type: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse:
+        if not image_bytes:
+            raise MediaValidationError("Fichier image vide.")
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+        upload_res = await self._request(
+            "POST",
+            f"/{target_id}/photos",
+            data={"access_token": page_token, "published": "false"},
+            files={"source": (filename, image_bytes, content_type)},
+            timeout=60.0,
+        )
+        photo_id = upload_res.get("id")
+        if not photo_id:
+            raise ExternalServiceError("Meta n'a pas retourné d'id pour la photo story.")
+        story_res = await self._request(
+            "POST",
+            f"/{target_id}/photo_stories",
+            data={"photo_id": str(photo_id), "access_token": page_token},
+        )
+        return FacebookPublishResponse(
+            post_id=story_res.get("post_id") or story_res.get("id") or str(photo_id),
+            page_id=target_id,
+            detail="Photo Story publiée sur Facebook",
+        )
+
+    async def publish_video_story(
+        self,
+        video_bytes: bytes,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse:
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+        video_id = await self._rupload_start_and_transfer(
+            "video_stories", target_id, page_token, video_bytes
+        )
+        finish_res = await self._request(
+            "POST",
+            f"/{target_id}/video_stories",
+            data={
+                "upload_phase": "finish",
+                "video_id": video_id,
+                "access_token": page_token,
+            },
+        )
+        return FacebookPublishResponse(
+            post_id=finish_res.get("post_id") or finish_res.get("id") or video_id,
+            page_id=target_id,
+            detail="Video Story publiée sur Facebook",
+        )
+
+    async def publish_reel(
+        self,
+        video_bytes: bytes,
+        *,
+        description: str | None = None,
+        draft: bool = False,
+        scheduled_publish_time: int | None = None,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse:
+        if draft and scheduled_publish_time is not None:
+            raise MediaValidationError(
+                "Impossible de combiner 'draft=true' et 'scheduled_publish_time'."
+            )
+        ts: int | None = None
+        if scheduled_publish_time is not None:
+            try:
+                ts = validate_fb_schedule_time(scheduled_publish_time)
+            except ValueError as exc:
+                raise MediaValidationError(str(exc)) from exc
+
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+        video_id = await self._rupload_start_and_transfer(
+            "video_reels", target_id, page_token, video_bytes
+        )
+        finish_data: dict[str, Any] = {
+            "upload_phase": "finish",
+            "video_id": video_id,
+            "access_token": page_token,
+        }
+        if description:
+            finish_data["description"] = description
+        if draft:
+            finish_data["video_state"] = "DRAFT"
+            detail = "Reel enregistré en brouillon sur Facebook"
+        elif ts is not None:
+            finish_data["video_state"] = "SCHEDULED"
+            finish_data["scheduled_publish_time"] = str(ts)
+            detail = "Reel programmé sur Facebook"
+        else:
+            finish_data["video_state"] = "PUBLISHED"
+            detail = "Reel publié sur Facebook"
+
+        finish_res = await self._request(
+            "POST", f"/{target_id}/video_reels", data=finish_data
+        )
+        return FacebookPublishResponse(
+            post_id=finish_res.get("post_id") or finish_res.get("id") or video_id,
+            page_id=target_id,
+            detail=detail,
         )
