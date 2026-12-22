@@ -82,6 +82,7 @@ class SocialVideoPublisher(Protocol):
         *,
         title: str | None = None,
         description: str | None = None,
+        thumbnail: tuple[bytes, str, str] | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse: ...
 

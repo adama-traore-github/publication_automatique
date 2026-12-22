@@ -95,7 +95,7 @@ Voir `.env.example` :
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) |
 | `POST` | `/facebook/publish/text` | `X-API-Key` | Publie un texte (avec lien optionnel) sur une Page Facebook |
 | `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) |
-| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie une vidéo locale (MP4/MOV/WebM ≤ 200 Mo) |
+| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) |
 
 ## Contrainte TikTok importante
 
@@ -176,10 +176,11 @@ curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/photos/upload \
   -F "files=@./2.png" \
   -F "caption=Nouveau post !"
 
-# Publier une vidéo locale
+# Publier une vidéo locale (avec miniature optionnelle JPEG/PNG)
 curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/video/upload \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./video.mp4" \
+  -F "thumbnail=@./miniature.jpg" \
   -F "title=Titre vidéo" \
   -F "description=Description de la vidéo"
 ```

@@ -70,17 +70,32 @@ async def publish_video(
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     description: str | None = Form(default=None),
+    thumbnail: UploadFile | None = File(default=None),
     page_id: str | None = Form(default=None),
+    storage: ImageStorage = Depends(get_image_storage),
     publisher: SocialVideoPublisher = Depends(get_facebook_adapter),
 ):
     content_type = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "La vidéo")
     ext = VIDEO_MIME_TO_EXT[content_type]
+    thumb_payload: tuple[bytes, str, str] | None = None
+    if thumbnail is not None and thumbnail.filename:
+        thumb_bytes = await read_upload_limited(
+            thumbnail, MAX_FB_PHOTO_BYTES, "La miniature"
+        )
+        thumb_ext, thumb_mime = storage.validate(thumb_bytes, MAX_FB_PHOTO_BYTES)
+        if thumb_mime not in ("image/jpeg", "image/png"):
+            raise HTTPException(
+                status_code=422,
+                detail="Miniature Facebook : format JPEG ou PNG requis.",
+            )
+        thumb_payload = (thumb_bytes, f"thumb.{thumb_ext}", thumb_mime)
     return await publisher.publish_video(
         video_bytes=video_bytes,
         filename=f"video.{ext}",
         content_type=content_type,
         title=title,
         description=description,
+        thumbnail=thumb_payload,
         page_id=page_id,
     )

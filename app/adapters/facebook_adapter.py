@@ -212,6 +212,7 @@ class FacebookPageAdapter:
         *,
         title: str | None = None,
         description: str | None = None,
+        thumbnail: tuple[bytes, str, str] | None = None,
         page_id: str | None = None,
     ) -> FacebookPublishResponse:
         if not video_bytes:
@@ -223,16 +224,20 @@ class FacebookPageAdapter:
             data["title"] = title
         if description:
             data["description"] = description
+        files: dict[str, Any] = {"source": (filename, video_bytes, content_type)}
+        if thumbnail is not None:
+            thumb_bytes, thumb_name, thumb_mime = thumbnail
+            files["thumb"] = (thumb_name, thumb_bytes, thumb_mime)
         res = await self._request(
             "POST",
             f"/{target_id}/videos",
             data=data,
-            files={"source": (filename, video_bytes, content_type)},
+            files=files,
             video=True,
             timeout=180.0,
         )
         return FacebookPublishResponse(
             post_id=res.get("id"),
             page_id=target_id,
-            detail="Vidéo publiée sur Facebook",
+            detail="Vidéo publiée sur Facebook" + (" avec miniature" if thumbnail else ""),
         )
