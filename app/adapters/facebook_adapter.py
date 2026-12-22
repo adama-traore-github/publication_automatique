@@ -28,6 +28,7 @@ class FacebookPageAdapter:
         system_user_token: str,
         default_page_id: str = "",
         graph_version: str = "v22.0",
+        page_aliases: dict[str, str] | None = None,
     ) -> None:
         if not system_user_token:
             raise ConfigurationError(
@@ -37,20 +38,26 @@ class FacebookPageAdapter:
         self._system_user_token = system_user_token
         self._default_page_id = default_page_id
         self._graph_version = graph_version
+        self._page_aliases = {k.lower(): v for k, v in (page_aliases or {}).items()}
 
     def _url(self, path: str, *, video: bool = False) -> str:
         base = GRAPH_VIDEO_BASE if video else GRAPH_BASE
         return f"{base}/{self._graph_version}{path}"
 
     def _resolve_page_id(self, page_id: str | None) -> str:
-        resolved = (page_id or self._default_page_id).strip()
-        if not resolved:
+        raw = (page_id or self._default_page_id).strip()
+        if not raw:
             raise ConfigurationError(
-                "FB_PAGE_ID manquant. Passe 'page_id' dans la requête ou définis FB_PAGE_ID."
+                "FB_PAGE_ID manquant. Passe 'page_id' (ID ou alias) ou définis FB_PAGE_ID."
             )
-        if not PAGE_ID_RE.match(resolved):
-            raise MediaValidationError("Format de 'page_id' invalide (chiffres uniquement).")
-        return resolved
+        if PAGE_ID_RE.match(raw):
+            return raw
+        aliased = self._page_aliases.get(raw.lower())
+        if aliased and PAGE_ID_RE.match(aliased):
+            return aliased
+        raise MediaValidationError(
+            "Format ou alias 'page_id' invalide (chiffres uniquement ou alias présent dans FB_PAGE_ALIASES)."
+        )
 
     async def _request(
         self,

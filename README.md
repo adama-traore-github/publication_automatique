@@ -77,6 +77,7 @@ Voir `.env.example` :
 | `MEDIA_TTL_SECONDS` | Rétention des images temporaires en secondes (défaut : `1800`) |
 | `FB_SYSTEM_USER_TOKEN` | Token d'un *System User* Meta (recommandé : expiration *Jamais*) |
 | `FB_PAGE_ID` | ID numérique de la Page Facebook par défaut (optionnel si passé en requête) |
+| `FB_PAGE_ALIASES` | Mapping JSON optionnel `alias -> page_id` (ex. `{"page1":"123...","page2":"456..."}`) |
 | `FB_GRAPH_VERSION` | Version Meta Graph API (défaut : `v22.0`) |
 
 ## Endpoints API

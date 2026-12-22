@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
 GRAPH_VERSION_RE = re.compile(r"^v\d+\.\d+$")
+ALIAS_KEY_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
+PAGE_ID_RE = re.compile(r"^\d{5,30}$")
 DEFAULT_GRAPH_VERSION = "v22.0"
 DEFAULT_MEDIA_TTL_SECONDS = 1800
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -34,6 +37,7 @@ class Settings:
     fb_system_user_token: str
     fb_page_id: str
     fb_graph_version: str
+    fb_page_aliases: dict[str, str] = field(default_factory=dict)
 
     @property
     def is_api_key_configured(self) -> bool:
@@ -62,6 +66,28 @@ class Settings:
         return ""
 
 
+def _parse_page_aliases(raw: str) -> dict[str, str]:
+    """Parse `FB_PAGE_ALIASES` (JSON alias -> page_id numérique) en validant strictement."""
+    text = raw.strip()
+    if not text:
+        return {}
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    aliases: dict[str, str] = {}
+    for k, v in parsed.items():
+        if not isinstance(k, str) or not isinstance(v, (str, int)):
+            continue
+        key = k.strip().lower()
+        val = str(v).strip()
+        if ALIAS_KEY_RE.match(key) and PAGE_ID_RE.match(val):
+            aliases[key] = val
+    return aliases
+
+
 def load_settings() -> Settings:
     """Charge et normalise les paramètres depuis les variables d'environnement."""
     raw_ttl = os.getenv("MEDIA_TTL_SECONDS", str(DEFAULT_MEDIA_TTL_SECONDS)).strip()
@@ -86,4 +112,5 @@ def load_settings() -> Settings:
         fb_system_user_token=os.getenv("FB_SYSTEM_USER_TOKEN", "").strip(),
         fb_page_id=os.getenv("FB_PAGE_ID", "").strip(),
         fb_graph_version=graph_version,
+        fb_page_aliases=_parse_page_aliases(os.getenv("FB_PAGE_ALIASES", "")),
     )

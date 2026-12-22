@@ -77,6 +77,7 @@ def get_facebook_adapter(
             system_user_token=settings.fb_system_user_token,
             default_page_id=settings.fb_page_id,
             graph_version=settings.fb_graph_version,
+            page_aliases=settings.fb_page_aliases,
         )
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

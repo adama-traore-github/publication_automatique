@@ -190,7 +190,11 @@ class FacebookTextRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=63206)
     link: HttpUrl | None = None
-    page_id: str | None = Field(default=None, pattern=r"^\d{5,30}$")
+    page_id: str | None = Field(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique de la Page ou alias défini dans FB_PAGE_ALIASES",
+    )
     scheduled_publish_time: int | None = Field(
         default=None,
         description="Timestamp Unix optionnel (10 min à 29 jours dans le futur)",
