@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import html
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from .. import models
-from ..core.config import Settings
+from ..core.config import BASE_DIR, Settings
 from ..core.security import get_settings
 from ..dependencies import get_image_storage, get_tiktok_oauth
 from ..ports.publisher import ImageStorage, OAuthCodeExchanger
 
 router = APIRouter(tags=["system"])
+
+TIKTOK_VERIFY_FILE_RE = re.compile(r"^tiktok[A-Za-z0-9]{16,64}\.txt$")
 
 MEDIA_CONTENT_TYPES = {
     ".jpg": "image/jpeg",
@@ -38,11 +41,16 @@ async def home():
 </html>"""
 
 
-@router.get("/tiktokoeZWaUoR6JZiWZHG1YvXt5LMaJvS0ul3.txt", response_class=PlainTextResponse)
-async def tiktok_verification(settings: Settings = Depends(get_settings)):
-    if not settings.verification_file.exists():
+@router.get("/tiktok{token}.txt", response_class=PlainTextResponse)
+async def tiktok_verification(token: str):
+    filename = f"tiktok{token}.txt"
+    if not TIKTOK_VERIFY_FILE_RE.match(filename):
+        raise HTTPException(status_code=404, detail="Not found")
+    root = BASE_DIR.resolve()
+    candidate = (root / filename).resolve()
+    if candidate.parent != root or not candidate.is_file():
         raise HTTPException(status_code=404, detail="Verification file not found")
-    return settings.verification_file.read_text(encoding="utf-8")
+    return candidate.read_text(encoding="utf-8")
 
 
 @router.get("/health", response_model=models.HealthResponse)

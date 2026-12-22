@@ -84,6 +84,7 @@ Voir `.env.example` :
 |---------|----------|------|-------------|
 | `GET` | `/` | Non | Page d'accueil tchatoo (Website URL) |
 | `GET` | `/health` | Non | Health check & état config |
+| `GET` | `/tiktok{token}.txt` | Non | Sert les fichiers de vérification de domaine TikTok à la racine |
 | `GET` | `/terms` | Non | Conditions d'utilisation |
 | `GET` | `/privacy` | Non | Politique de confidentialité |
 | `GET` | `/auth/callback` | Non | Callback OAuth Login Kit (n'affiche jamais les tokens) |
