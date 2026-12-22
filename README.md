@@ -14,24 +14,37 @@ API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos,
 - Routes légales & OAuth prêtes pour TikTok for Developers (`/terms`, `/privacy`, `/auth/callback`)
 - Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos) et vidéo locale
 
-## Structure du projet
+## Structure du projet (architecture SOLID)
 
 ```
 Tiktok/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py          # FastAPI app, auth X-API-Key, routes upload & légales
-│   ├── media_store.py   # Validation, conversion JPEG/WebP, TTL & service temporaire
-│   ├── tiktok_client.py # Client API Content Posting (FILE_UPLOAD/PULL_FROM_URL) & OAuth
-│   ├── facebook_client.py # Client Meta Graph API pour Pages Facebook
-│   ├── models.py        # Modèles Pydantic + validation UTF-16 TikTok
-│   └── services/
-│       └── publisher.py # Logique de publication vidéo & photo/carrousel
+│   ├── core/
+│   │   ├── config.py          # Settings typés centralisés (env)
+│   │   ├── exceptions.py      # Exceptions métier découplées de HTTP
+│   │   └── security.py        # Auth X-API-Key fail-closed (temps constant)
+│   ├── ports/
+│   │   └── publisher.py       # Interfaces fines (Protocols : ISP / LSP / DIP)
+│   ├── adapters/
+│   │   ├── http_utils.py      # Résumé d'erreurs JSON sans fuite de secrets
+│   │   ├── media_store.py     # Validation Pillow, JPEG/WebP, TTL (ImageStorage)
+│   │   ├── tiktok_adapter.py  # API TikTok Content Posting & OAuth v2
+│   │   └── facebook_adapter.py# Meta Graph API Pages Facebook
+│   ├── services/
+│   │   └── publishing.py      # Orchestration + registre webhook (OCP)
+│   ├── routers/
+│   │   ├── system.py          # /health, /terms, /privacy, /auth/callback, /media
+│   │   ├── tiktok.py          # /publish/*, /webhook
+│   │   ├── facebook.py        # /facebook/*
+│   │   └── uploads.py         # Helpers d'upload borné & MIME vidéo
+│   ├── dependencies.py        # Câblage DI FastAPI & pool httpx partagé
+│   ├── models.py              # Modèles Pydantic & validation UTF-16 TikTok
+│   └── main.py                # Factory app, lifespan & handlers d'erreurs globaux
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
-├── TUTORIAL_TOKEN.md    # Obtenir et rafraîchir les tokens OAuth
-├── refresh_token.py     # Rafraîchit l'access token
+├── TUTORIAL_TOKEN.md          # Obtenir et rafraîchir les tokens OAuth
+├── refresh_token.py           # Rafraîchit l'access token TikTok
 ├── .env.example
 └── README.md
 ```
