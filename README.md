@@ -1,14 +1,18 @@
-# TikTok Publishing Pipeline
+# tchatoo — TikTok & Facebook Publishing Pipeline
 
-Pipeline de publication automatique sur TikTok (vidéos, carrousels d'images).
+API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos, image unique et carrousels photo).
 
 ## Fonctionnalités
 
-- Publication de vidéos
-- Publication de carrousels d'images
-- Ajout de titre, description, hashtags, etc.
-- Déclenchement manuel via API
-- Déclenchement via webhook
+- Publication de **vidéos locales** via `FILE_UPLOAD` (`POST /publish/video/upload`)
+- Publication de **vidéos par URL vérifiée** via `PULL_FROM_URL` (`POST /publish/video`)
+- Publication d'**image unique ou carrousel local** (1 à 35 images, conversion PNG→JPEG + hébergement temporaire sécurisé sur domaine vérifié) (`POST /publish/photos/upload`)
+- Publication d'**image unique ou carrousel par URL vérifiée** (`POST /publish/carousel`)
+- Déclenchement via webhook (`POST /webhook`)
+- Authentification obligatoire par en-tête `X-API-Key` (fail-closed)
+- Validation stricte des limites UTF-16 TikTok (`title` ≤ 90 et `description` ≤ 4000 pour les photos, `description` ≤ 2200 pour les vidéos)
+- Routes légales & OAuth prêtes pour TikTok for Developers (`/terms`, `/privacy`, `/auth/callback`)
+- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos) et vidéo locale
 
 ## Structure du projet
 
@@ -16,16 +20,18 @@ Pipeline de publication automatique sur TikTok (vidéos, carrousels d'images).
 Tiktok/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py          # FastAPI app & endpoints
-│   ├── tiktok_client.py # Client API TikTok
-│   ├── models.py        # Pydantic models
+│   ├── main.py          # FastAPI app, auth X-API-Key, routes upload & légales
+│   ├── media_store.py   # Validation, conversion JPEG/WebP, TTL & service temporaire
+│   ├── tiktok_client.py # Client API Content Posting (FILE_UPLOAD/PULL_FROM_URL) & OAuth
+│   ├── facebook_client.py # Client Meta Graph API pour Pages Facebook
+│   ├── models.py        # Modèles Pydantic + validation UTF-16 TikTok
 │   └── services/
-│       └── publisher.py # Logique de publication
+│       └── publisher.py # Logique de publication vidéo & photo/carrousel
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
-├── TUTORIAL_TOKEN.md     # Obtenir et rafraîchir les tokens OAuth
-├── refresh_token.py      # Rafraîchit le access token
+├── TUTORIAL_TOKEN.md    # Obtenir et rafraîchir les tokens OAuth
+├── refresh_token.py     # Rafraîchit l'access token
 ├── .env.example
 └── README.md
 ```
@@ -33,80 +39,136 @@ Tiktok/
 ## Installation
 
 ```bash
-# Build Docker
+# Docker
 docker compose up --build
-
-# Ou avec docker-compose (v1)
-# docker-compose up --build
 
 # Ou en local
 pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## Endpoints API
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/publish/video` | Publier une vidéo |
-| POST | `/publish/carousel` | Publier un carrousel d'images |
-| POST | `/webhook` | Recevoir un webhook de déclenchement |
-| GET | `/health` | Health check |
-
 ## Variables d'environnement
 
-Voir `.env.example` pour la configuration requise.
+Voir `.env.example` :
 
-## Tokens TikTok (OAuth)
+| Variable | Description |
+|----------|-------------|
+| `TIKTOK_ACCESS_TOKEN` | Token OAuth TikTok (expire ~2h) |
+| `TIKTOK_OPEN_ID` | Identifiant du compte TikTok (optionnel) |
+| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | Requis pour `refresh_token.py` et `/auth/callback` |
+| `TIKTOK_REFRESH_TOKEN` | Requis pour `refresh_token.py` (rotation à chaque appel) |
+| `API_KEY` | Clé secrète obligatoire pour `X-API-Key` sur `/publish/*` et `/webhook` |
+| `PUBLIC_BASE_URL` | URL HTTPS vérifiée dans TikTok Developer Portal (ex. `https://tiktok-ovcr.onrender.com`) |
+| `TIKTOK_REDIRECT_URI` | Callback OAuth enregistré dans Login Kit (défaut : `{PUBLIC_BASE_URL}/auth/callback`) |
+| `MEDIA_TTL_SECONDS` | Rétention des images temporaires en secondes (défaut : `1800`) |
+| `FB_SYSTEM_USER_TOKEN` | Token d'un *System User* Meta (recommandé : expiration *Jamais*) |
+| `FB_PAGE_ID` | ID numérique de la Page Facebook par défaut (optionnel si passé en requête) |
+| `FB_GRAPH_VERSION` | Version Meta Graph API (défaut : `v22.0`) |
 
-- `TIKTOK_ACCESS_TOKEN` : expire après **~2 heures** (valeur `expires_in`).
-- `TIKTOK_REFRESH_TOKEN` : expire après **~180 jours** (`refresh_token_expires_in`) et est **roté à chaque rafraîchissement** — il faut toujours conserver la nouvelle valeur.
-- `TIKTOK_OPEN_ID` : identifiant du compte TikTok/Login Kit du compte à publier.
+## Endpoints API
+
+| Méthode | Endpoint | Auth | Description |
+|---------|----------|------|-------------|
+| `GET` | `/health` | Non | Health check & état config |
+| `GET` | `/terms` | Non | Conditions d'utilisation |
+| `GET` | `/privacy` | Non | Politique de confidentialité |
+| `GET` | `/auth/callback` | Non | Callback OAuth Login Kit (n'affiche jamais les tokens) |
+| `GET` | `/media/{filename}` | Non | Sert temporairement les images uploadées pour `PULL_FROM_URL` |
+| `POST` | `/publish/video/upload` | `X-API-Key` | Publie une vidéo locale (`FILE_UPLOAD`, MP4/MOV/WebM ≤ 200 Mo) |
+| `POST` | `/publish/photos/upload` | `X-API-Key` | Publie 1 image ou un carrousel local (1 à 35, JPEG/WebP/PNG ≤ 20 Mo) |
+| `POST` | `/publish/video` | `X-API-Key` | Publie une vidéo depuis une URL vérifiée (`PULL_FROM_URL`) |
+| `POST` | `/publish/carousel` | `X-API-Key` | Publie 1 image ou un carrousel depuis des URLs vérifiées |
+| `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
+| `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) |
+| `POST` | `/facebook/publish/text` | `X-API-Key` | Publie un texte (avec lien optionnel) sur une Page Facebook |
+| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) |
+| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie une vidéo locale (MP4/MOV/WebM ≤ 200 Mo) |
+
+## Contrainte TikTok importante
+
+- **Vidéos** : `FILE_UPLOAD` (push binaire depuis le local) **et** `PULL_FROM_URL`.
+- **Photos / Carrousels (`media_type: "PHOTO"`)** : TikTok n'accepte **que** `PULL_FROM_URL` depuis un domaine vérifié. Les fichiers envoyés sur `/publish/photos/upload` sont donc stockés temporairement (UUID aléatoire, métadonnées EXIF retirées, TTL 30 min) puis servis sur `PUBLIC_BASE_URL/media/{uuid}.(jpg|webp)`.
+- En environnement non audité / Sandbox, `privacy_level` doit être `SELF_ONLY`.
+
+## Exemples d'utilisation
+
+### Publier une vidéo locale (`FILE_UPLOAD`)
+
+```bash
+curl -X POST https://tiktok-ovcr.onrender.com/publish/video/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "file=@./video.mp4" \
+  -F "description=Ma vidéo locale #tchatoo" \
+  -F "privacy_level=SELF_ONLY"
+```
+
+### Publier une image unique locale
+
+```bash
+curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "files=@./photo.png" \
+  -F "title=Titre court (<= 90 car.)" \
+  -F "description=Description plus longue (<= 4000 car.)" \
+  -F "privacy_level=SELF_ONLY"
+```
+
+### Publier un carrousel local
+
+```bash
+curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "files=@./1.jpg" \
+  -F "files=@./2.jpg" \
+  -F "files=@./3.webp" \
+  -F "title=Mon carrousel" \
+  -F "description=Légende complète." \
+  -F "privacy_level=SELF_ONLY"
+```
+
+### Publier par URL vérifiée / Webhook
+
+```bash
+curl -X POST https://tiktok-ovcr.onrender.com/webhook \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{
+    "content_type": "carousel",
+    "images": ["https://tiktok-ovcr.onrender.com/media/exemple1.jpg"],
+    "title": "Titre court",
+    "description": "Description détaillée.",
+    "privacy_level": "SELF_ONLY"
+  }'
+```
 
 Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via `refresh_token.py`) est décrit dans [TUTORIAL_TOKEN.md](TUTORIAL_TOKEN.md).
 
-## Exemple d'utilisation
-
-### Publier un carrousel
+### Facebook Pages (Meta Graph API)
 
 ```bash
-curl -X POST http://localhost:8000/publish/carousel \
+# Lister les Pages accessibles (sans exposer les tokens)
+curl -H "X-API-Key: $API_KEY" \
+  https://tiktok-ovcr.onrender.com/facebook/pages
+
+# Publier un post texte (+ lien optionnel)
+curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/text \
   -H "Content-Type: application/json" \
-  -d '{
-    "images": [
-      "https://exemple.com/1.jpg",
-      "https://exemple.com/2.jpg",
-      "https://exemple.com/3.jpg"
-    ],
-    "title": "Mon super carrousel 🚀",
-    "description": "Une description plus longue pour compléter le titre.",
-    "privacy_level": "PUBLIC_TO_EVERYONE"
-  }'
+  -H "X-API-Key: $API_KEY" \
+  -d '{"message": "Bonjour Facebook !", "link": "https://exemple.com"}'
+
+# Publier une image unique ou un carrousel (2 à 10 photos)
+curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/photos/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "files=@./1.jpg" \
+  -F "files=@./2.png" \
+  -F "caption=Nouveau post !"
+
+# Publier une vidéo locale
+curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/video/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "file=@./video.mp4" \
+  -F "title=Titre vidéo" \
+  -F "description=Description de la vidéo"
 ```
 
-### Publier une vidéo
-
-```bash
-curl -X POST http://localhost:8000/publish/video \
-  -H "Content-Type: application/json" \
-  -d '{
-    "video_url": "https://exemple.com/video.mp4",
-    "description": "Une description plus longue pour compléter le titre.",
-    "privacy_level": "PUBLIC_TO_EVERYONE"
-  }'
-```
-
-### Webhook
-
-```bash
-# Carrousel ("carrousel" est accepté aussi)
-curl -X POST http://localhost:8000/webhook \
-  -H "Content-Type: application/json" \
-  -d '{
-    "content_type": "carousel",
-    "images": ["https://exemple.com/1.jpg", "https://exemple.com/2.jpg"],
-    "title": "Contenu du webhook"
-  }'
-```
-
-Le webhook exige `video_url` sans `images` pour `video`, et `images` sans `video_url` pour `carousel` (sinon 422).
+Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*.

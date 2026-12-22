@@ -5,6 +5,25 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
+MAX_VIDEO_TITLE_UTF16 = 2200
+MAX_PHOTO_TITLE_UTF16 = 90
+MAX_PHOTO_DESCRIPTION_UTF16 = 4000
+MAX_PHOTOS_PER_POST = 35
+
+
+def utf16_len(value: str) -> int:
+    """Calcule la longueur en unités UTF-16 (exigée par l'API TikTok)."""
+    return len(value.encode("utf-16-le")) // 2
+
+
+def validate_utf16_limit(value: str | None, limit: int, field_name: str) -> str | None:
+    """Valide qu'une chaîne respecte la limite UTF-16 imposée par TikTok."""
+    if value is not None and utf16_len(value) > limit:
+        raise ValueError(
+            f"Le champ '{field_name}' dépasse {limit} caractères UTF-16 (limite TikTok)."
+        )
+    return value
+
 
 class PrivacyLevel(str, Enum):
     """Niveaux de confidentialité supportés par TikTok."""
@@ -16,61 +35,89 @@ class PrivacyLevel(str, Enum):
 
 
 class PublishVideoRequest(BaseModel):
-    """Requête de publication d'une vidéo."""
+    """Requête de publication d'une vidéo via URL publique vérifiée."""
 
-    video_url: HttpUrl = Field(..., description="URL publique de la vidéo")
+    video_url: HttpUrl = Field(..., description="URL publique vérifiée de la vidéo")
     description: str | None = Field(
         None,
-        max_length=2200,
-        description="Légende / caption de la vidéo",
+        max_length=MAX_VIDEO_TITLE_UTF16,
+        description="Légende / caption de la vidéo (max 2200 UTF-16)",
     )
     privacy_level: PrivacyLevel = PrivacyLevel.PRIVATE
 
+    @field_validator("description")
+    @classmethod
+    def check_description_utf16(cls, value: str | None) -> str | None:
+        return validate_utf16_limit(value, MAX_VIDEO_TITLE_UTF16, "description")
+
 
 class PublishCarouselRequest(BaseModel):
-    """Requête de publication d'un carrousel d'images."""
+    """Requête de publication d'une image unique ou d'un carrousel (1 à 35)."""
 
     images: list[HttpUrl] = Field(
         ...,
         min_length=1,
-        max_length=35,
-        description="URLs publiques des images (1 à 35)",
+        max_length=MAX_PHOTOS_PER_POST,
+        description="URLs publiques vérifiées des images JPEG/WebP (1 à 35)",
     )
-    title: str = Field(..., min_length=1, max_length=2200, description="Titre de la publication")
+    title: str | None = Field(
+        None,
+        max_length=MAX_PHOTO_TITLE_UTF16,
+        description="Titre court TikTok Photo (max 90 UTF-16)",
+    )
     description: str | None = Field(
         None,
-        max_length=2200,
-        description="Description / complément au titre (caption)",
+        max_length=MAX_PHOTO_DESCRIPTION_UTF16,
+        description="Description / caption TikTok Photo (max 4000 UTF-16)",
     )
     privacy_level: PrivacyLevel = PrivacyLevel.PRIVATE
+
+    @field_validator("title")
+    @classmethod
+    def check_title_utf16(cls, value: str | None) -> str | None:
+        return validate_utf16_limit(value, MAX_PHOTO_TITLE_UTF16, "title")
+
+    @field_validator("description")
+    @classmethod
+    def check_description_utf16(cls, value: str | None) -> str | None:
+        return validate_utf16_limit(value, MAX_PHOTO_DESCRIPTION_UTF16, "description")
 
 
 class WebhookPayload(BaseModel):
     """Payload générique reçu par le webhook.
 
-    Le champ `content_type` décide si on publie une vidéo ou un carrousel.
+    Le champ `content_type` décide si on publie une vidéo ou un post photo/carrousel.
     """
 
-    content_type: Literal["video", "carousel", "carrousel"]
+    content_type: Literal["video", "carousel", "carrousel", "image", "photo"]
     video_url: HttpUrl | None = None
     images: list[HttpUrl] | None = None
-    title: str | None = Field(None, max_length=2200, description="Titre de la publication (requis pour les carrousels)")
-    description: str | None = Field(None, max_length=2200, description="Description / complément au titre (caption)")
+    title: str | None = Field(
+        None,
+        max_length=MAX_PHOTO_TITLE_UTF16,
+        description="Titre court (photos/carrousels uniquement, max 90 UTF-16)",
+    )
+    description: str | None = Field(
+        None,
+        max_length=MAX_PHOTO_DESCRIPTION_UTF16,
+        description="Légende / caption (max 2200 vidéo, max 4000 photo)",
+    )
     privacy_level: PrivacyLevel = PrivacyLevel.PRIVATE
 
     @field_validator("content_type", mode="before")
     @classmethod
     def normalize_content_type(cls, value: object) -> object:
-        """Accepte la variante française "carrousel" et la normalise."""
+        """Normalise les alias français/singuliers vers 'video' ou 'carousel'."""
         if isinstance(value, str):
-            value = value.strip().lower()
-            if value == "carrousel":
+            normalized = value.strip().lower()
+            if normalized in {"carrousel", "image", "photo"}:
                 return "carousel"
+            return normalized
         return value
 
     @model_validator(mode="after")
     def validate_media_fields(self) -> "WebhookPayload":
-        """Vérifie la cohérence entre le type et les champs media."""
+        """Vérifie la cohérence entre le type de média et les champs fournis."""
         if self.content_type == "video":
             if self.video_url is None:
                 raise ValueError(
@@ -80,24 +127,29 @@ class WebhookPayload(BaseModel):
                 raise ValueError(
                     "Un webhook de type 'video' ne doit pas contenir 'images'."
                 )
+            validate_utf16_limit(self.description, MAX_VIDEO_TITLE_UTF16, "description")
         else:
             if not self.images:
                 raise ValueError(
-                    "Un webhook de type 'carousel' requiert au moins une URL dans 'images'."
+                    "Un webhook photo/carrousel requiert au moins une URL dans 'images'."
+                )
+            if len(self.images) > MAX_PHOTOS_PER_POST:
+                raise ValueError(
+                    f"Maximum {MAX_PHOTOS_PER_POST} images par publication TikTok."
                 )
             if self.video_url is not None:
                 raise ValueError(
-                    "Un webhook de type 'carousel' ne doit pas contenir 'video_url'."
+                    "Un webhook photo/carrousel ne doit pas contenir 'video_url'."
                 )
-            if not self.title:
-                raise ValueError(
-                    "Un webhook de type 'carousel' requiert un 'title'."
-                )
+            validate_utf16_limit(self.title, MAX_PHOTO_TITLE_UTF16, "title")
+            validate_utf16_limit(
+                self.description, MAX_PHOTO_DESCRIPTION_UTF16, "description"
+            )
         return self
 
 
 class PublishResponse(BaseModel):
-    """Réponse après publication (ou initiation d'upload)."""
+    """Réponse après initiation d'une publication TikTok."""
 
     publish_id: str | None = None
     status: str
@@ -107,3 +159,30 @@ class PublishResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     tiktok_token_configured: bool
+    facebook_configured: bool
+    api_key_configured: bool
+    public_base_url_configured: bool
+
+
+class FacebookTextRequest(BaseModel):
+    """Requête de publication d'un post texte (ou lien) sur une Page Facebook."""
+
+    message: str = Field(..., min_length=1, max_length=63206)
+    link: HttpUrl | None = None
+    page_id: str | None = Field(default=None, pattern=r"^\d{5,30}$")
+
+
+class FacebookPublishResponse(BaseModel):
+    """Réponse après publication sur une Page Facebook."""
+
+    post_id: str | None = None
+    page_id: str
+    detail: str | None = None
+
+
+class FacebookPageInfo(BaseModel):
+    """Informations publiques d'une Page accessible (sans token)."""
+
+    id: str
+    name: str | None = None
+    tasks: list[str] = Field(default_factory=list)

@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 tokens.json
+tmp_media/
 __pycache__/
 *.py[cod]
 .venv/
