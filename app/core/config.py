@@ -78,7 +78,7 @@ def load_settings() -> Settings:
         public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
         media_dir=BASE_DIR / "tmp_media",
         media_ttl_seconds=ttl,
-        verification_file=BASE_DIR / "tiktokC6vpwFRaaGXIf0C4rdx84gIrOIZoLaQI.txt",
+        verification_file=BASE_DIR / "tiktokoeZWaUoR6JZiWZHG1YvXt5LMaJvS0ul3.txt",
         tiktok_access_token=os.getenv("TIKTOK_ACCESS_TOKEN", "").strip(),
         tiktok_client_key=os.getenv("TIKTOK_CLIENT_KEY", "").strip(),
         tiktok_client_secret=os.getenv("TIKTOK_CLIENT_SECRET", "").strip(),

@@ -71,7 +71,7 @@ Voir `.env.example` :
 | `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | Requis pour `refresh_token.py` et `/auth/callback` |
 | `TIKTOK_REFRESH_TOKEN` | Requis pour `refresh_token.py` (rotation à chaque appel) |
 | `API_KEY` | Clé secrète obligatoire pour `X-API-Key` sur `/publish/*` et `/webhook` |
-| `PUBLIC_BASE_URL` | URL HTTPS vérifiée dans TikTok Developer Portal (ex. `https://tiktok-ovcr.onrender.com`) |
+| `PUBLIC_BASE_URL` | URL HTTPS vérifiée dans TikTok Developer Portal (ex. `https://publication-automatique.onrender.com`) |
 | `TIKTOK_REDIRECT_URI` | Callback OAuth enregistré dans Login Kit (défaut : `{PUBLIC_BASE_URL}/auth/callback`) |
 | `MEDIA_TTL_SECONDS` | Rétention des images temporaires en secondes (défaut : `1800`) |
 | `FB_SYSTEM_USER_TOKEN` | Token d'un *System User* Meta (recommandé : expiration *Jamais*) |
@@ -82,6 +82,7 @@ Voir `.env.example` :
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
+| `GET` | `/` | Non | Page d'accueil tchatoo (Website URL) |
 | `GET` | `/health` | Non | Health check & état config |
 | `GET` | `/terms` | Non | Conditions d'utilisation |
 | `GET` | `/privacy` | Non | Politique de confidentialité |
@@ -108,7 +109,7 @@ Voir `.env.example` :
 ### Publier une vidéo locale (`FILE_UPLOAD`)
 
 ```bash
-curl -X POST https://tiktok-ovcr.onrender.com/publish/video/upload \
+curl -X POST https://publication-automatique.onrender.com/publish/video/upload \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./video.mp4" \
   -F "description=Ma vidéo locale #tchatoo" \
@@ -118,7 +119,7 @@ curl -X POST https://tiktok-ovcr.onrender.com/publish/video/upload \
 ### Publier une image unique locale
 
 ```bash
-curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
+curl -X POST https://publication-automatique.onrender.com/publish/photos/upload \
   -H "X-API-Key: $API_KEY" \
   -F "files=@./photo.png" \
   -F "title=Titre court (<= 90 car.)" \
@@ -129,7 +130,7 @@ curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
 ### Publier un carrousel local
 
 ```bash
-curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
+curl -X POST https://publication-automatique.onrender.com/publish/photos/upload \
   -H "X-API-Key: $API_KEY" \
   -F "files=@./1.jpg" \
   -F "files=@./2.jpg" \
@@ -142,12 +143,12 @@ curl -X POST https://tiktok-ovcr.onrender.com/publish/photos/upload \
 ### Publier par URL vérifiée / Webhook
 
 ```bash
-curl -X POST https://tiktok-ovcr.onrender.com/webhook \
+curl -X POST https://publication-automatique.onrender.com/webhook \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
   -d '{
     "content_type": "carousel",
-    "images": ["https://tiktok-ovcr.onrender.com/media/exemple1.jpg"],
+    "images": ["https://publication-automatique.onrender.com/media/exemple1.jpg"],
     "title": "Titre court",
     "description": "Description détaillée.",
     "privacy_level": "SELF_ONLY"
@@ -161,23 +162,23 @@ Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via
 ```bash
 # Lister les Pages accessibles (sans exposer les tokens)
 curl -H "X-API-Key: $API_KEY" \
-  https://tiktok-ovcr.onrender.com/facebook/pages
+  https://publication-automatique.onrender.com/facebook/pages
 
 # Publier un post texte (+ lien optionnel)
-curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/text \
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/text \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
   -d '{"message": "Bonjour Facebook !", "link": "https://exemple.com"}'
 
 # Publier une image unique ou un carrousel (2 à 10 photos)
-curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/photos/upload \
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/photos/upload \
   -H "X-API-Key: $API_KEY" \
   -F "files=@./1.jpg" \
   -F "files=@./2.png" \
   -F "caption=Nouveau post !"
 
 # Publier une vidéo locale (avec miniature optionnelle JPEG/PNG)
-curl -X POST https://tiktok-ovcr.onrender.com/facebook/publish/video/upload \
+curl -X POST https://publication-automatique.onrender.com/facebook/publish/video/upload \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./video.mp4" \
   -F "thumbnail=@./miniature.jpg" \

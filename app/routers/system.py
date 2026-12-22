@@ -21,7 +21,24 @@ MEDIA_CONTENT_TYPES = {
 }
 
 
-@router.get("/tiktokC6vpwFRaaGXIf0C4rdx84gIrOIZoLaQI.txt", response_class=PlainTextResponse)
+@router.get("/", response_class=HTMLResponse)
+async def home():
+    return """<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>tchatoo — Social Publishing</title></head>
+<body style="font-family:sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6">
+  <h1>tchatoo</h1>
+  <p>Application de publication de vidéos, d'images uniques et de carrousels photo sur vos comptes TikTok et Pages Facebook via les API officielles.</p>
+  <p>
+    <a href="/terms">Conditions d'utilisation</a> ·
+    <a href="/privacy">Politique de confidentialité</a> ·
+    <a href="/health">Statut API</a>
+  </p>
+</body>
+</html>"""
+
+
+@router.get("/tiktokoeZWaUoR6JZiWZHG1YvXt5LMaJvS0ul3.txt", response_class=PlainTextResponse)
 async def tiktok_verification(settings: Settings = Depends(get_settings)):
     if not settings.verification_file.exists():
         raise HTTPException(status_code=404, detail="Verification file not found")
