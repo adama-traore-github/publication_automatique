@@ -12,9 +12,10 @@ from urllib.parse import urlparse
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ..core.exceptions import ConfigurationError, MediaValidationError
+from ..core.limits import MAX_IMAGE_BYTES
 
-MAX_IMAGE_BYTES = 20 * 1024 * 1024  # 20 Mo (limite TikTok Photo API)
-MAX_IMAGE_PIXELS = 40_000_000  # Protection anti-bombe de décompression
+# Protection anti-bombe de décompression (image très compressée mais géante en RAM)
+MAX_IMAGE_PIXELS = 40_000_000
 ALLOWED_INPUT_FORMATS = {"JPEG", "WEBP", "PNG"}
 SAFE_FILENAME_RE = re.compile(r"^[a-f0-9]{32}\.(jpg|webp)$")
 FORMAT_MIME_MAP = {

@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from ..core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
+from ..core.limits import ALLOWED_VIDEO_CONTENT_TYPES, MAX_VIDEO_BYTES
 from ..models import (
     MAX_VIDEO_TITLE_UTF16,
     PrivacyLevel,
@@ -18,10 +19,9 @@ from ..models import (
 from .http_utils import safe_json_error_summary
 
 TIKTOK_BASE_URL = "https://open.tiktokapis.com/v2"
+# En dessous de 64 Mo, TikTok accepte un envoi en un seul bloc (chunk)
 SINGLE_CHUNK_MAX_BYTES = 64 * 1024 * 1024
 DEFAULT_CHUNK_BYTES = 10 * 1024 * 1024
-MAX_VIDEO_BYTES = 200 * 1024 * 1024
-ALLOWED_VIDEO_CONTENT_TYPES = {"video/mp4", "video/quicktime", "video/webm"}
 
 
 def compute_video_chunks(video_size: int) -> tuple[int, int]:

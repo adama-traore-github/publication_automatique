@@ -22,7 +22,10 @@ Tiktok/
 │   ├── core/
 │   │   ├── config.py          # Settings typés centralisés (env)
 │   │   ├── exceptions.py      # Exceptions métier découplées de HTTP
+│   │   ├── limits.py          # Constantes de tailles et MIME partagées
 │   │   └── security.py        # Auth X-API-Key fail-closed (temps constant)
+│   ├── http/
+│   │   └── uploads.py         # Helpers d'upload borné & MIME vidéo
 │   ├── ports/
 │   │   └── publisher.py       # Interfaces fines (Protocols : ISP / LSP / DIP)
 │   ├── adapters/
@@ -31,12 +34,12 @@ Tiktok/
 │   │   ├── tiktok_adapter.py  # API TikTok Content Posting & OAuth v2
 │   │   └── facebook_adapter.py# Meta Graph API Pages Facebook
 │   ├── services/
+│   │   ├── jobs.py            # Jobs asynchrones bornés en mémoire (async_mode)
 │   │   └── publishing.py      # Orchestration + registre webhook (OCP)
 │   ├── routers/
 │   │   ├── system.py          # /health, /terms, /privacy, /auth/callback, /media
 │   │   ├── tiktok.py          # /publish/*, /webhook
-│   │   ├── facebook.py        # /facebook/*
-│   │   └── uploads.py         # Helpers d'upload borné & MIME vidéo
+│   │   └── facebook.py        # /facebook/*
 │   ├── dependencies.py        # Câblage DI FastAPI & pool httpx partagé
 │   ├── models.py              # Modèles Pydantic & validation UTF-16 TikTok
 │   └── main.py                # Factory app, lifespan & handlers d'erreurs globaux

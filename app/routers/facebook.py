@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from .. import models
-from ..adapters.facebook_adapter import MAX_FB_CAROUSEL_PHOTOS, MAX_FB_PHOTO_BYTES
-from ..adapters.tiktok_adapter import MAX_VIDEO_BYTES
+from ..core.limits import MAX_FB_CAROUSEL_PHOTOS, MAX_FB_PHOTO_BYTES, MAX_VIDEO_BYTES
 from ..core.security import require_api_key
 from ..dependencies import get_facebook_adapter, get_image_storage, get_job_store
+from ..http.uploads import VIDEO_MIME_TO_EXT, read_upload_limited, resolve_video_content_type
 from ..ports.publisher import (
     ImageStorage,
     PageDirectory,
@@ -22,8 +22,8 @@ from ..ports.publisher import (
     SocialVideoPublisher,
 )
 from ..services.jobs import PublishJobStore
-from .uploads import VIDEO_MIME_TO_EXT, read_upload_limited, resolve_video_content_type
 
+# Toutes les routes /facebook/* exigent l'en-tête X-API-Key
 router = APIRouter(
     prefix="/facebook",
     tags=["facebook"],
@@ -102,6 +102,7 @@ def _validate_schedule_before_enqueue(
     *,
     draft: bool = False,
 ) -> None:
+    """Rejette immédiatement les dates invalides avant d'accepter un job asynchrone."""
     if draft and scheduled_publish_time is not None:
         raise HTTPException(
             status_code=422,
@@ -119,6 +120,7 @@ async def _dispatch_publish(
     job_store: PublishJobStore,
     coro_factory: Callable[[], Awaitable[models.FacebookPublishResponse]],
 ) -> models.FacebookPublishResponse | JSONResponse:
+    """Exécute directement (200) ou délègue en arrière-plan (202) selon `async_mode`."""
     if not async_mode:
         return await coro_factory()
     try:

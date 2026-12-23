@@ -5,13 +5,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from .. import models
-from ..adapters.media_store import MAX_IMAGE_BYTES
-from ..adapters.tiktok_adapter import MAX_VIDEO_BYTES
+from ..core.limits import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
 from ..core.security import require_api_key
 from ..dependencies import get_tiktok_service
+from ..http.uploads import read_upload_limited, resolve_video_content_type
 from ..services.publishing import TikTokPublishingService
-from .uploads import read_upload_limited, resolve_video_content_type
 
+# Toutes les routes TikTok exigent l'en-tête X-API-Key
 router = APIRouter(
     tags=["tiktok"],
     dependencies=[Depends(require_api_key)],

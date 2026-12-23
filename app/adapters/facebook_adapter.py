@@ -9,14 +9,13 @@ from typing import Any
 import httpx
 
 from ..core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
+from ..core.limits import MAX_FB_CAROUSEL_PHOTOS, MAX_FB_PHOTO_BYTES
 from ..models import FacebookPageInfo, FacebookPublishResponse, validate_fb_schedule_time
 from .http_utils import safe_json_error_summary
 
 GRAPH_BASE = "https://graph.facebook.com"
 GRAPH_VIDEO_BASE = "https://graph-video.facebook.com"
 PAGE_ID_RE = re.compile(r"^\d{5,30}$")
-MAX_FB_PHOTO_BYTES = 10 * 1024 * 1024
-MAX_FB_CAROUSEL_PHOTOS = 10
 
 
 class FacebookPageAdapter:

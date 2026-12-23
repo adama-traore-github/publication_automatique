@@ -1,4 +1,4 @@
-"""Helpers HTTP partagés pour la validation et la lecture bornée d'uploads."""
+"""Helpers HTTP partagés pour la validation et la lecture bornée des uploads."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 
-from ..adapters.tiktok_adapter import ALLOWED_VIDEO_CONTENT_TYPES
+from ..core.limits import ALLOWED_VIDEO_CONTENT_TYPES
 
+# Fallback basé sur l'extension quand le client envoie un Content-Type générique
 EXTENSION_VIDEO_TYPES = {
     ".mp4": "video/mp4",
     ".mov": "video/quicktime",
@@ -21,7 +22,8 @@ VIDEO_MIME_TO_EXT = {
 
 
 def resolve_video_content_type(file: UploadFile) -> str:
-    """Valide le type MIME vidéo accepté par TikTok et Meta."""
+    """Valide le type MIME vidéo accepté par TikTok et Meta (sinon HTTP 415)."""
+    # On retire d'éventuels paramètres (ex. "; codecs=...") avant comparaison
     ct = (file.content_type or "").split(";", 1)[0].strip().lower()
     if ct in ALLOWED_VIDEO_CONTENT_TYPES:
         return ct
@@ -35,7 +37,7 @@ def resolve_video_content_type(file: UploadFile) -> str:
 
 
 async def read_upload_limited(upload: UploadFile, max_bytes: int, label: str) -> bytes:
-    """Lit un fichier uploadé en mémoire avec plafond strict anti-OOM."""
+    """Lit un fichier uploadé par blocs de 1 Mo avec plafond strict (anti-OOM, HTTP 413)."""
     chunks: list[bytes] = []
     total = 0
     while True:
