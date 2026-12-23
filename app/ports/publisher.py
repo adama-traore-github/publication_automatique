@@ -116,6 +116,7 @@ class SocialReelPublisher(Protocol):
         video_bytes: bytes,
         *,
         description: str | None = None,
+        thumbnail: tuple[bytes, str, str] | None = None,
         draft: bool = False,
         scheduled_publish_time: int | None = None,
         page_id: str | None = None,

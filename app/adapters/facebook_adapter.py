@@ -372,11 +372,28 @@ class FacebookPageAdapter:
             detail="Video Story publiée sur Facebook",
         )
 
+    async def _upload_reel_thumbnail(
+        self,
+        video_id: str,
+        page_token: str,
+        thumbnail: tuple[bytes, str, str],
+    ) -> None:
+        """Définit la miniature préférée d'un Reel via POST /{video_id}/thumbnails."""
+        thumb_bytes, thumb_name, thumb_mime = thumbnail
+        await self._request(
+            "POST",
+            f"/{video_id}/thumbnails",
+            data={"access_token": page_token, "is_preferred": "true"},
+            files={"source": (thumb_name, thumb_bytes, thumb_mime)},
+            timeout=60.0,
+        )
+
     async def publish_reel(
         self,
         video_bytes: bytes,
         *,
         description: str | None = None,
+        thumbnail: tuple[bytes, str, str] | None = None,
         draft: bool = False,
         scheduled_publish_time: int | None = None,
         page_id: str | None = None,
@@ -385,6 +402,18 @@ class FacebookPageAdapter:
             raise MediaValidationError(
                 "Impossible de combiner 'draft=true' et 'scheduled_publish_time'."
             )
+        if thumbnail is not None:
+            thumb_bytes, _, thumb_mime = thumbnail
+            if not thumb_bytes:
+                raise MediaValidationError("Fichier miniature vide.")
+            if len(thumb_bytes) > MAX_FB_PHOTO_BYTES:
+                raise MediaValidationError(
+                    f"La miniature dépasse la limite de {MAX_FB_PHOTO_BYTES // (1024 * 1024)} Mo."
+                )
+            if thumb_mime not in ("image/jpeg", "image/png"):
+                raise MediaValidationError(
+                    "Miniature Facebook : format JPEG ou PNG requis."
+                )
         ts: int | None = None
         if scheduled_publish_time is not None:
             try:
@@ -418,8 +447,19 @@ class FacebookPageAdapter:
         finish_res = await self._request(
             "POST", f"/{target_id}/video_reels", data=finish_data
         )
+        post_id = finish_res.get("post_id") or finish_res.get("id") or video_id
+
+        if thumbnail is not None:
+            try:
+                await self._upload_reel_thumbnail(video_id, page_token, thumbnail)
+            except ExternalServiceError as exc:
+                raise ExternalServiceError(
+                    f"Reel créé (video_id={video_id}, post_id={post_id}) mais échec de l'envoi de la miniature : {exc}"
+                ) from exc
+            detail += " avec miniature"
+
         return FacebookPublishResponse(
-            post_id=finish_res.get("post_id") or finish_res.get("id") or video_id,
+            post_id=post_id,
             page_id=target_id,
             detail=detail,
         )

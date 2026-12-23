@@ -102,7 +102,7 @@ Voir `.env.example` :
 | `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) |
 | `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) |
 | `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé) |
-| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`) |
+| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG optionnelle via `/{video_id}/thumbnails`) |
 
 ## Contrainte TikTok importante
 
@@ -190,7 +190,6 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/video
   -F "thumbnail=@./miniature.jpg" \
   -F "title=Titre vidéo" \
   -F "description=Description de la vidéo"
-```
 
 # Publier une Photo Story / Video Story
 curl -X POST https://publication-automatique.onrender.com/facebook/publish/story/photo \
@@ -199,12 +198,14 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/story
 curl -X POST https://publication-automatique.onrender.com/facebook/publish/story/video \
   -H "X-API-Key: $API_KEY" -F "file=@./story.mp4"
 
-# Publier ou programmer un Reel (timestamp Unix : 10 min à 29 jours dans le futur)
+# Publier ou programmer un Reel (miniature JPEG/PNG optionnelle, timestamp Unix : 10 min à 29 jours)
 curl -X POST https://publication-automatique.onrender.com/facebook/publish/reel \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./reel.mp4" \
+  -F "thumbnail=@./miniature.png" \
   -F "description=Mon nouveau Reel !" \
   -F "scheduled_publish_time=$(( $(date +%s) + 3600 ))"
+```
 
 Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*. `scheduled_publish_time` (timestamp Unix, 10 min à 29 jours) est accepté sur `/text`, `/photos/upload`, `/video/upload` et `/reel`.
 

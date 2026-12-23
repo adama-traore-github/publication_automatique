@@ -74,6 +74,25 @@ async def publish_photos(
     )
 
 
+async def _read_fb_thumbnail(
+    thumbnail: UploadFile | None,
+    storage: ImageStorage,
+) -> tuple[bytes, str, str] | None:
+    """Lit et valide une miniature Facebook optionnelle (JPEG/PNG <= 10 Mo)."""
+    if thumbnail is None or not thumbnail.filename:
+        return None
+    thumb_bytes = await read_upload_limited(
+        thumbnail, MAX_FB_PHOTO_BYTES, "La miniature"
+    )
+    thumb_ext, thumb_mime = storage.validate(thumb_bytes, MAX_FB_PHOTO_BYTES)
+    if thumb_mime not in ("image/jpeg", "image/png"):
+        raise HTTPException(
+            status_code=422,
+            detail="Miniature Facebook : format JPEG ou PNG requis.",
+        )
+    return (thumb_bytes, f"thumb.{thumb_ext}", thumb_mime)
+
+
 @router.post("/publish/video/upload", response_model=models.FacebookPublishResponse)
 async def publish_video(
     file: UploadFile = File(...),
@@ -88,18 +107,7 @@ async def publish_video(
     content_type = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "La vidéo")
     ext = VIDEO_MIME_TO_EXT[content_type]
-    thumb_payload: tuple[bytes, str, str] | None = None
-    if thumbnail is not None and thumbnail.filename:
-        thumb_bytes = await read_upload_limited(
-            thumbnail, MAX_FB_PHOTO_BYTES, "La miniature"
-        )
-        thumb_ext, thumb_mime = storage.validate(thumb_bytes, MAX_FB_PHOTO_BYTES)
-        if thumb_mime not in ("image/jpeg", "image/png"):
-            raise HTTPException(
-                status_code=422,
-                detail="Miniature Facebook : format JPEG ou PNG requis.",
-            )
-        thumb_payload = (thumb_bytes, f"thumb.{thumb_ext}", thumb_mime)
+    thumb_payload = await _read_fb_thumbnail(thumbnail, storage)
     return await publisher.publish_video(
         video_bytes=video_bytes,
         filename=f"video.{ext}",
@@ -141,16 +149,20 @@ async def publish_video_story(
 async def publish_reel(
     file: UploadFile = File(...),
     description: str | None = Form(default=None),
+    thumbnail: UploadFile | None = File(default=None),
     draft: bool = Form(default=False),
     scheduled_publish_time: int | None = Form(default=None),
     page_id: str | None = Form(default=None),
+    storage: ImageStorage = Depends(get_image_storage),
     publisher: SocialReelPublisher = Depends(get_facebook_adapter),
 ):
     _ = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "Le Reel")
+    thumb_payload = await _read_fb_thumbnail(thumbnail, storage)
     return await publisher.publish_reel(
         video_bytes,
         description=description,
+        thumbnail=thumb_payload,
         draft=draft,
         scheduled_publish_time=scheduled_publish_time,
         page_id=page_id,
