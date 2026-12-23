@@ -85,12 +85,14 @@ class LocalImageStore:
         return FORMAT_MIME_MAP[fmt]
 
     def store_for_public_fetch(self, data: bytes) -> tuple[str, str]:
+        """Normalise l'image (sans EXIF), l'enregistre sous UUID et renvoie son URL HTTPS."""
         base_url = self._require_public_base_url()
         _, _ = self.validate(data, MAX_IMAGE_BYTES)
 
         try:
             with Image.open(io.BytesIO(data)) as img:
                 fmt = (img.format or "").upper()
+                # Corrige l'orientation EXIF puis ré-encode (supprime aussi les métadonnées)
                 img = ImageOps.exif_transpose(img)
                 out_buf = io.BytesIO()
                 if fmt == "WEBP":
@@ -99,6 +101,7 @@ class LocalImageStore:
                     img.save(out_buf, format="WEBP", quality=92, method=4)
                     ext = "webp"
                 else:
+                    # JPEG ne gère pas la transparence : on aplatit sur fond blanc
                     if img.mode in ("RGBA", "LA", "P"):
                         bg = Image.new("RGB", img.size, (255, 255, 255))
                         rgba = img.convert("RGBA")
@@ -118,6 +121,7 @@ class LocalImageStore:
         self.cleanup_expired()
         self.media_dir.mkdir(parents=True, exist_ok=True)
         root = self.media_dir.resolve()
+        # Vérifie que le chemin résolu reste bien dans media_dir (anti path traversal)
         filename = f"{uuid.uuid4().hex}.{ext}"
         dest = (root / filename).resolve()
         if dest.parent != root:
@@ -127,6 +131,7 @@ class LocalImageStore:
         return filename, f"{base_url}/media/{filename}"
 
     def resolve(self, filename: str) -> Path | None:
+        """Retourne le chemin disque sécurisé d'une image temporaire encore valide."""
         if not SAFE_FILENAME_RE.match(filename):
             return None
         self.cleanup_expired()

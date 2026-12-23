@@ -53,6 +53,7 @@ class PublishJobStore:
         self._tasks: set[asyncio.Task[None]] = set()
 
     def _prune_locked(self, now: float) -> None:
+        """Supprime les jobs terminés expirés puis les plus anciens si le plafond est atteint."""
         expired = [
             job_id
             for job_id, job in self._jobs.items()
@@ -90,6 +91,7 @@ class PublishJobStore:
             )
             self._jobs[job.job_id] = job
 
+        # Conserve une référence forte sur la tâche pour éviter qu'elle ne soit détruite par le GC
         task = asyncio.create_task(self._run(job.job_id, coro_factory))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -114,6 +116,7 @@ class PublishJobStore:
             except AppError as exc:
                 await self._set_state(job_id, status="failed", error=str(exc))
             except Exception as exc:
+                # Log sans traceback pour éviter d'exposer d'éventuels secrets dans les logs serveur
                 logger.error("Erreur inattendue dans le job %s: %s", job_id, exc.__class__.__name__)
                 await self._set_state(
                     job_id,

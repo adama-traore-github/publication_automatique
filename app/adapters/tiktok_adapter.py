@@ -30,6 +30,7 @@ def compute_video_chunks(video_size: int) -> tuple[int, int]:
         raise MediaValidationError("La taille de la vidéo doit être strictement positive.")
     if video_size <= SINGLE_CHUNK_MAX_BYTES:
         return video_size, 1
+    # Division entière : le dernier chunk absorbe le reste éventuel (jusqu'à 2× chunk_size)
     total_chunk_count = video_size // DEFAULT_CHUNK_BYTES
     if total_chunk_count > 1000:
         raise MediaValidationError("Vidéo trop volumineuse (max 1000 chunks TikTok).")
@@ -161,11 +162,13 @@ class TikTokPublisherAdapter:
                 "total_chunk_count": total_chunk_count,
             },
         }
+        # Étape 1 : initialise la session FILE_UPLOAD et obtient l'URL signée
         publish_data = (await self._post_json("/post/publish/video/init/", payload)).get("data", {})
         upload_url = publish_data.get("upload_url")
         if not upload_url:
             raise ExternalServiceError("TikTok n'a pas retourné d'upload_url pour FILE_UPLOAD.")
 
+        # Étape 2 : envoie la vidéo par blocs HTTP PUT avec Content-Range
         await self._upload_chunks(
             upload_url=upload_url,
             video_bytes=video_bytes,
@@ -180,6 +183,7 @@ class TikTokPublisherAdapter:
         )
 
     async def publish_photo_urls(self, request: PublishCarouselRequest) -> PublishResponse:
+        # TikTok Photo API n'accepte que PULL_FROM_URL depuis un domaine vérifié
         post_info: dict[str, Any] = {"privacy_level": request.privacy_level.value}
         if request.title:
             post_info["title"] = request.title

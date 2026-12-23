@@ -74,6 +74,7 @@ def _parse_page_aliases(raw: str) -> dict[str, str]:
     try:
         parsed = json.loads(text)
     except ValueError:
+        # JSON invalide : on ignore silencieusement (un alias absent renverra HTTP 422)
         return {}
     if not isinstance(parsed, dict):
         return {}
@@ -83,6 +84,7 @@ def _parse_page_aliases(raw: str) -> dict[str, str]:
             continue
         key = k.strip().lower()
         val = str(v).strip()
+        # N'accepte que des alias simples et des IDs numériques Meta valides
         if ALIAS_KEY_RE.match(key) and PAGE_ID_RE.match(val):
             aliases[key] = val
     return aliases

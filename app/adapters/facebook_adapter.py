@@ -101,6 +101,8 @@ class FacebookPageAdapter:
         return payload
 
     async def _get_page_token(self, page_id: str) -> str:
+        # Meta interdit de publier directement avec le System User Token :
+        # on récupère d'abord la clé propre à la Page ciblée via GET /me/accounts.
         data = await self._request(
             "GET",
             "/me/accounts",
@@ -150,6 +152,7 @@ class FacebookPageAdapter:
         """Phases 1 & 2 (start + rupload binaire) communes aux Video Stories et Reels."""
         if not video_bytes:
             raise MediaValidationError("Fichier vidéo vide.")
+        # Phase 1 : ouvre une session d'upload et récupère video_id + upload_url dédiée
         start_res = await self._request(
             "POST",
             f"/{target_id}/{edge}",
@@ -161,6 +164,7 @@ class FacebookPageAdapter:
             raise ExternalServiceError(
                 f"Meta n'a pas retourné video_id/upload_url pour /{edge}."
             )
+        # Phase 2 : envoie les octets bruts sur rupload.facebook.com (auth OAuth obligatoire)
         headers = {
             "Authorization": f"OAuth {page_token}",
             "offset": "0",
@@ -240,6 +244,8 @@ class FacebookPageAdapter:
                 detail="Image programmée sur Facebook" if scheduled else "Image publiée sur Facebook",
             )
 
+        # Carrousel (N + 1 appels) : on upload d'abord chaque photo en invisible
+        # (published=false) pour éviter N posts séparés, puis on regroupe les IDs sur /feed.
         attached_media: list[dict[str, str]] = []
         for idx, (raw, filename, content_type) in enumerate(images, start=1):
             res = await self._request(
@@ -448,10 +454,13 @@ class FacebookPageAdapter:
         )
         post_id = finish_res.get("post_id") or finish_res.get("id") or video_id
 
+        # Meta refuse la miniature dans /video_reels : il faut obligatoirement
+        # l'envoyer après la phase finish via POST /{video_id}/thumbnails.
         if thumbnail is not None:
             try:
                 await self._upload_reel_thumbnail(video_id, page_token, thumbnail)
             except ExternalServiceError as exc:
+                # Remonte video_id/post_id pour éviter une double publication au retry
                 raise ExternalServiceError(
                     f"Reel créé (video_id={video_id}, post_id={post_id}) mais échec de l'envoi de la miniature : {exc}"
                 ) from exc

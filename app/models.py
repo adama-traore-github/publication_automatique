@@ -14,6 +14,7 @@ MAX_PHOTOS_PER_POST = 35
 
 def utf16_len(value: str) -> int:
     """Calcule la longueur en unités UTF-16 (exigée par l'API TikTok)."""
+    # Un emoji compte 2 unités UTF-16 (4 octets en UTF-16-LE) alors que len() renvoie 1
     return len(value.encode("utf-16-le")) // 2
 
 
@@ -119,6 +120,7 @@ class WebhookPayload(BaseModel):
     @model_validator(mode="after")
     def validate_media_fields(self) -> "WebhookPayload":
         """Vérifie la cohérence entre le type de média et les champs fournis."""
+        # Empêche d'envoyer à la fois video_url et images ou un champ manquant
         if self.content_type == "video":
             if self.video_url is None:
                 raise ValueError(
