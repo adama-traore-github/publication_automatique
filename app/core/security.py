@@ -19,10 +19,12 @@ def require_api_key(
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Valide l'en-tête `X-API-Key` en temps constant (fail-closed)."""
+    # Fail-closed : si API_KEY n'est pas définie sur le serveur, aucune route protégée ne répond
     if not settings.is_api_key_configured:
         raise HTTPException(
             status_code=503,
             detail="API_KEY non configurée côté serveur.",
         )
+    # compare_digest évite les attaques par mesure de temps (timing attacks)
     if not x_api_key or not secrets.compare_digest(x_api_key, settings.api_key):
         raise HTTPException(status_code=401, detail="Clé API invalide ou manquante.")

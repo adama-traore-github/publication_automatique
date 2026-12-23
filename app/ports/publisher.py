@@ -19,6 +19,7 @@ from ..models import (
 )
 
 
+# --- Contrats TikTok (Content Posting API & OAuth v2) ---
 @runtime_checkable
 class VideoUrlPublisher(Protocol):
     async def publish_video_url(self, request: PublishVideoRequest) -> PublishResponse: ...
@@ -45,6 +46,7 @@ class OAuthCodeExchanger(Protocol):
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, object]: ...
 
 
+# --- Contrats Facebook Pages (Meta Graph API) ---
 @runtime_checkable
 class PageDirectory(Protocol):
     async def list_pages(self) -> list[FacebookPageInfo]: ...
@@ -123,6 +125,7 @@ class SocialReelPublisher(Protocol):
     ) -> FacebookPublishResponse: ...
 
 
+# --- Contrat de stockage temporaire des médias locaux ---
 @runtime_checkable
 class ImageStorage(Protocol):
     def validate(self, data: bytes, max_bytes: int) -> tuple[str, str]: ...

@@ -26,6 +26,7 @@ async def publish_video(
     return await service.publish_video_url(request)
 
 
+# Envoi binaire direct d'une vidéo locale vers TikTok (FILE_UPLOAD)
 @router.post("/publish/video/upload", response_model=models.PublishResponse)
 async def publish_video_upload(
     file: UploadFile = File(...),
@@ -51,6 +52,7 @@ async def publish_carousel(
     return await service.publish_photo_urls(request)
 
 
+# Upload local puis hébergement temporaire HTTPS (TikTok impose PULL_FROM_URL pour les photos)
 @router.post("/publish/photos/upload", response_model=models.PublishResponse)
 async def publish_photos_upload(
     files: list[UploadFile] = File(...),
@@ -76,6 +78,7 @@ async def publish_photos_upload(
     )
 
 
+# Point d'entrée générique qui redirige vers vidéo ou photo selon content_type
 @router.post("/webhook")
 async def handle_webhook(
     payload: models.WebhookPayload,

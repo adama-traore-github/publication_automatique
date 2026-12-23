@@ -40,6 +40,7 @@ def _load_env() -> None:
 
 
 def _refresh_token() -> dict[str, object]:
+    """Échange le refresh_token courant contre un nouvel access_token (+ rotation)."""
     params = {
         "client_key": os.environ["TIKTOK_CLIENT_KEY"],
         "client_secret": os.environ["TIKTOK_CLIENT_SECRET"],
@@ -79,6 +80,7 @@ def main() -> None:
     expires_in = data.get("expires_in")
     refresh_expires_in = data.get("refresh_token_expires_in")
 
+    # Attention : affiche les tokens en clair — ne jamais rediriger cette sortie vers des logs publics
     print("access_token =", access_token)
     print("refresh_token =", new_refresh)
     print("expires_in =", expires_in, "s")

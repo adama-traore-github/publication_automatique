@@ -1,8 +1,12 @@
-"""Exceptions métier découplées de la couche HTTP et des SDK externes."""
+"""Exceptions métier découplées de la couche HTTP et des SDK externes.
+
+Les adaptateurs et services lèvent ces erreurs ; `app/main.py` les convertit ensuite
+en codes HTTP (422, 502, 503).
+"""
 
 
 class AppError(Exception):
-    """Racine des erreurs applicatives."""
+    """Racine des erreurs applicatives (permet aussi le rattrapage unifié dans les jobs)."""
 
 
 class ExternalServiceError(AppError):

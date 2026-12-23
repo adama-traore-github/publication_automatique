@@ -27,6 +27,7 @@ def get_job_store(request: Request) -> PublishJobStore:
 
 
 def get_image_storage(settings: Settings = Depends(get_settings)) -> ImageStorage:
+    """Instancie le stockage temporaire local pour les images TikTok (PULL_FROM_URL)."""
     return LocalImageStore(
         media_dir=settings.media_dir,
         public_base_url=settings.public_base_url,
@@ -38,6 +39,7 @@ def get_tiktok_adapter(
     http_client: httpx.AsyncClient = Depends(get_http_client),
     settings: Settings = Depends(get_settings),
 ) -> TikTokPublisherAdapter:
+    """Fournit l'adaptateur TikTok ; renvoie HTTP 503 si le token est absent."""
     try:
         return TikTokPublisherAdapter(
             http_client=http_client,
@@ -77,6 +79,7 @@ def get_facebook_adapter(
     http_client: httpx.AsyncClient = Depends(get_http_client),
     settings: Settings = Depends(get_settings),
 ) -> FacebookPageAdapter:
+    """Fournit l'adaptateur Meta Graph API ; renvoie HTTP 503 si le token est absent."""
     try:
         return FacebookPageAdapter(
             http_client=http_client,

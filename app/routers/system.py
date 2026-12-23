@@ -41,6 +41,7 @@ async def home():
 </html>"""
 
 
+# Route de vérification de domaine exigée par TikTok (format strict anti path traversal)
 @router.get("/tiktok{token}.txt", response_class=PlainTextResponse)
 async def tiktok_verification(token: str):
     filename = f"tiktok{token}.txt"
@@ -130,6 +131,7 @@ async def oauth_callback(
             detail="TIKTOK_REDIRECT_URI ou PUBLIC_BASE_URL HTTPS manquant.",
         )
 
+    # Échappe systématiquement les valeurs dynamiques (html.escape) contre les attaques XSS
     token_data = await oauth.exchange_code(code=code, redirect_uri=redirect_uri)
     return HTMLResponse(
         content=(
@@ -146,6 +148,7 @@ async def oauth_callback(
     )
 
 
+# Sert temporairement les images converties pour TikTok PULL_FROM_URL
 @router.get("/media/{filename}")
 async def serve_temp_media(
     filename: str,

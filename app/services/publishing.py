@@ -85,6 +85,8 @@ class TikTokPublishingService:
         validate_utf16_limit(title, MAX_PHOTO_TITLE_UTF16, "title")
         validate_utf16_limit(description, MAX_PHOTO_DESCRIPTION_UTF16, "description")
 
+        # TikTok Photo API exige PULL_FROM_URL : on stocke donc les images en local
+        # pour obtenir des URLs HTTPS publiques temporaires avant d'appeler l'API.
         public_urls = [
             self._image_storage.store_for_public_fetch(raw)[1] for raw in images_data
         ]
@@ -97,6 +99,7 @@ class TikTokPublishingService:
         return await self._photo_url.publish_photo_urls(request)
 
     async def handle_webhook(self, payload: WebhookPayload) -> PublishResponse:
+        """Dispatch le webhook vers le handler enregistré pour `content_type`."""
         handler = self._webhook_handlers.get(payload.content_type)
         if handler is None:
             raise MediaValidationError(

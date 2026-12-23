@@ -9,6 +9,7 @@ def safe_json_error_summary(resp: httpx.Response) -> str:
         body = resp.json()
     except ValueError:
         return "réponse non-JSON"
+    # On ignore volontairement tout le reste du corps pour ne pas fuiter de tokens ou d'infos sensibles
     err = body.get("error", {}) if isinstance(body, dict) else {}
     code = err.get("code", "unknown")
     message = err.get("message", "")
