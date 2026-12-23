@@ -96,13 +96,13 @@ Voir `.env.example` :
 | `POST` | `/publish/video` | `X-API-Key` | Publie une vidéo depuis une URL vérifiée (`PULL_FROM_URL`) |
 | `POST` | `/publish/carousel` | `X-API-Key` | Publie 1 image ou un carrousel depuis des URLs vérifiées |
 | `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
-| `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) |
-| `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) |
-| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) |
-| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) |
-| `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) |
-| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé) |
-| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG optionnelle via `/{video_id}/thumbnails`) |
+| `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) — ✅ testé |
+| `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG optionnelle via `/{video_id}/thumbnails`) — ✅ testé en live (publication + miniature) |
 
 ## Contrainte TikTok importante
 
@@ -164,6 +164,8 @@ curl -X POST https://publication-automatique.onrender.com/webhook \
 Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via `refresh_token.py`) est décrit dans [TUTORIAL_TOKEN.md](TUTORIAL_TOKEN.md).
 
 ### Facebook Pages (Meta Graph API)
+
+> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages` et `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG) validés en live en production sur Render (temps de réponse ~3m25s, prévoir un timeout client ≥ 300s). Les autres endpoints (`text`, `photos/upload`, `video/upload`, `story/*`, programmation/brouillon) restent à valider en live.
 
 ```bash
 # Lister les Pages accessibles (sans exposer les tokens)
