@@ -101,7 +101,7 @@ Voir `.env.example` :
 | `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) — ✅ testé |
 | `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) — ⏳ non testé en live |
-| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ✅ testé en live (carrousel 4 images) |
 | `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ⏳ non testé en live |
@@ -169,7 +169,7 @@ Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via
 
 ### Facebook Pages (Meta Graph API)
 
-> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages` et `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG) validés en live en production sur Render (temps de réponse ~3m25s, prévoir un timeout client ≥ 300s). Les autres endpoints (`text`, `photos/upload`, `video/upload`, `story/*`, programmation/brouillon) restent à valider en live.
+> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s) et `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/*`, programmation/brouillon) restent à valider en live.
 
 ```bash
 # Lister les Pages accessibles (sans exposer les tokens)
