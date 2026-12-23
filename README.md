@@ -107,7 +107,7 @@ Voir `.env.example` :
 | `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ✅ testé en live (publication + miniature) |
 | `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) |
-| `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ⏳ non testé en live |
+| `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
 
 ## Contrainte TikTok importante
@@ -171,7 +171,7 @@ Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via
 
 ### Facebook Pages (Meta Graph API)
 
-> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s) et `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/*`, programmation/brouillon) restent à valider en live.
+> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s), `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s) et `PATCH /facebook/posts/{post_id}` (édition de légende) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/*`, `DELETE /facebook/posts/{post_id}`, programmation/brouillon) restent à valider en live.
 
 ```bash
 # Lister les Pages accessibles (sans exposer les tokens)
