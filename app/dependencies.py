@@ -12,12 +12,18 @@ from .core.config import Settings
 from .core.exceptions import ConfigurationError
 from .core.security import get_settings
 from .ports.publisher import ImageStorage, OAuthCodeExchanger
+from .services.jobs import PublishJobStore
 from .services.publishing import TikTokPublishingService
 
 
 def get_http_client(request: Request) -> httpx.AsyncClient:
     """Fournit le client HTTP mutualisé géré par le lifespan FastAPI."""
     return request.app.state.http_client
+
+
+def get_job_store(request: Request) -> PublishJobStore:
+    """Fournit le gestionnaire de jobs asynchrones géré par le lifespan FastAPI."""
+    return request.app.state.job_store
 
 
 def get_image_storage(settings: Settings = Depends(get_settings)) -> ImageStorage:

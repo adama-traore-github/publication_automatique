@@ -99,10 +99,11 @@ Voir `.env.example` :
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) — ✅ testé |
 | `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
-| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG optionnelle) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
-| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé) — ⏳ non testé en live |
-| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG optionnelle via `/{video_id}/thumbnails`) — ✅ testé en live (publication + miniature) |
+| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ✅ testé en live (publication + miniature) |
+| `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) |
 
 ## Contrainte TikTok importante
 
@@ -200,14 +201,21 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/story
 curl -X POST https://publication-automatique.onrender.com/facebook/publish/story/video \
   -H "X-API-Key: $API_KEY" -F "file=@./story.mp4"
 
-# Publier ou programmer un Reel (miniature JPEG/PNG optionnelle, timestamp Unix : 10 min à 29 jours)
+# Publier ou programmer un Reel (mode asynchrone recommandé pour les grosses vidéos : HTTP 202 + job_id)
 curl -X POST https://publication-automatique.onrender.com/facebook/publish/reel \
   -H "X-API-Key: $API_KEY" \
   -F "file=@./reel.mp4" \
   -F "thumbnail=@./miniature.png" \
   -F "description=Mon nouveau Reel !" \
+  -F "async_mode=true" \
   -F "scheduled_publish_time=$(( $(date +%s) + 3600 ))"
+
+# Suivre un job asynchrone (retourne pending / running / completed / failed)
+curl -H "X-API-Key: $API_KEY" \
+  https://publication-automatique.onrender.com/facebook/jobs/<job_id>
 ```
+
+> **Note sur `async_mode=true`** : disponible sur `/facebook/publish/video/upload`, `/facebook/publish/story/video` et `/facebook/publish/reel`. Défaut `false` (synchrone, rétrocompatible). Les jobs sont stockés en mémoire (mono-worker, max 2 en parallèle, TTL 1h, max 100 entrées) : perdus en cas de redémarrage serveur.
 
 Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*. `scheduled_publish_time` (timestamp Unix, 10 min à 29 jours) est accepté sur `/text`, `/photos/upload`, `/video/upload` et `/reel`.
 

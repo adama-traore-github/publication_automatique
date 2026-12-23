@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
 
 from .. import models
 from ..adapters.facebook_adapter import MAX_FB_CAROUSEL_PHOTOS, MAX_FB_PHOTO_BYTES
 from ..adapters.tiktok_adapter import MAX_VIDEO_BYTES
 from ..core.security import require_api_key
-from ..dependencies import get_facebook_adapter, get_image_storage
+from ..dependencies import get_facebook_adapter, get_image_storage, get_job_store
 from ..ports.publisher import (
     ImageStorage,
     PageDirectory,
@@ -18,6 +21,7 @@ from ..ports.publisher import (
     SocialTextPublisher,
     SocialVideoPublisher,
 )
+from ..services.jobs import PublishJobStore
 from .uploads import VIDEO_MIME_TO_EXT, read_upload_limited, resolve_video_content_type
 
 router = APIRouter(
@@ -93,7 +97,65 @@ async def _read_fb_thumbnail(
     return (thumb_bytes, f"thumb.{thumb_ext}", thumb_mime)
 
 
-@router.post("/publish/video/upload", response_model=models.FacebookPublishResponse)
+def _validate_schedule_before_enqueue(
+    scheduled_publish_time: int | None,
+    *,
+    draft: bool = False,
+) -> None:
+    if draft and scheduled_publish_time is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="Impossible de combiner 'draft=true' et 'scheduled_publish_time'.",
+        )
+    if scheduled_publish_time is not None:
+        try:
+            models.validate_fb_schedule_time(scheduled_publish_time)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+async def _dispatch_publish(
+    async_mode: bool,
+    job_store: PublishJobStore,
+    coro_factory: Callable[[], Awaitable[models.FacebookPublishResponse]],
+) -> models.FacebookPublishResponse | JSONResponse:
+    if not async_mode:
+        return await coro_factory()
+    try:
+        job = await job_store.enqueue(coro_factory)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    accepted = models.PublishJobAcceptedResponse(
+        job_id=job.job_id,
+        status=job.status,
+        status_url=f"/facebook/jobs/{job.job_id}",
+    )
+    return JSONResponse(status_code=202, content=accepted.model_dump())
+
+
+@router.get("/jobs/{job_id}", response_model=models.PublishJobStatusResponse)
+async def get_publish_job(
+    job_id: str,
+    job_store: PublishJobStore = Depends(get_job_store),
+):
+    job = await job_store.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job introuvable ou expiré.")
+    return models.PublishJobStatusResponse(
+        job_id=job.job_id,
+        status=job.status,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+        result=job.result,
+        error=job.error,
+    )
+
+
+@router.post(
+    "/publish/video/upload",
+    response_model=models.FacebookPublishResponse | models.PublishJobAcceptedResponse,
+    responses={202: {"model": models.PublishJobAcceptedResponse}},
+)
 async def publish_video(
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
@@ -101,22 +163,29 @@ async def publish_video(
     thumbnail: UploadFile | None = File(default=None),
     scheduled_publish_time: int | None = Form(default=None),
     page_id: str | None = Form(default=None),
+    async_mode: bool = Form(default=False),
     storage: ImageStorage = Depends(get_image_storage),
     publisher: SocialVideoPublisher = Depends(get_facebook_adapter),
+    job_store: PublishJobStore = Depends(get_job_store),
 ):
+    _validate_schedule_before_enqueue(scheduled_publish_time)
     content_type = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "La vidéo")
     ext = VIDEO_MIME_TO_EXT[content_type]
     thumb_payload = await _read_fb_thumbnail(thumbnail, storage)
-    return await publisher.publish_video(
-        video_bytes=video_bytes,
-        filename=f"video.{ext}",
-        content_type=content_type,
-        title=title,
-        description=description,
-        thumbnail=thumb_payload,
-        scheduled_publish_time=scheduled_publish_time,
-        page_id=page_id,
+    return await _dispatch_publish(
+        async_mode,
+        job_store,
+        lambda: publisher.publish_video(
+            video_bytes=video_bytes,
+            filename=f"video.{ext}",
+            content_type=content_type,
+            title=title,
+            description=description,
+            thumbnail=thumb_payload,
+            scheduled_publish_time=scheduled_publish_time,
+            page_id=page_id,
+        ),
     )
 
 
@@ -134,18 +203,32 @@ async def publish_photo_story(
     )
 
 
-@router.post("/publish/story/video", response_model=models.FacebookPublishResponse)
+@router.post(
+    "/publish/story/video",
+    response_model=models.FacebookPublishResponse | models.PublishJobAcceptedResponse,
+    responses={202: {"model": models.PublishJobAcceptedResponse}},
+)
 async def publish_video_story(
     file: UploadFile = File(...),
     page_id: str | None = Form(default=None),
+    async_mode: bool = Form(default=False),
     publisher: SocialStoryPublisher = Depends(get_facebook_adapter),
+    job_store: PublishJobStore = Depends(get_job_store),
 ):
     _ = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "La vidéo story")
-    return await publisher.publish_video_story(video_bytes, page_id=page_id)
+    return await _dispatch_publish(
+        async_mode,
+        job_store,
+        lambda: publisher.publish_video_story(video_bytes, page_id=page_id),
+    )
 
 
-@router.post("/publish/reel", response_model=models.FacebookPublishResponse)
+@router.post(
+    "/publish/reel",
+    response_model=models.FacebookPublishResponse | models.PublishJobAcceptedResponse,
+    responses={202: {"model": models.PublishJobAcceptedResponse}},
+)
 async def publish_reel(
     file: UploadFile = File(...),
     description: str | None = Form(default=None),
@@ -153,17 +236,24 @@ async def publish_reel(
     draft: bool = Form(default=False),
     scheduled_publish_time: int | None = Form(default=None),
     page_id: str | None = Form(default=None),
+    async_mode: bool = Form(default=False),
     storage: ImageStorage = Depends(get_image_storage),
     publisher: SocialReelPublisher = Depends(get_facebook_adapter),
+    job_store: PublishJobStore = Depends(get_job_store),
 ):
+    _validate_schedule_before_enqueue(scheduled_publish_time, draft=draft)
     _ = resolve_video_content_type(file)
     video_bytes = await read_upload_limited(file, MAX_VIDEO_BYTES, "Le Reel")
     thumb_payload = await _read_fb_thumbnail(thumbnail, storage)
-    return await publisher.publish_reel(
-        video_bytes,
-        description=description,
-        thumbnail=thumb_payload,
-        draft=draft,
-        scheduled_publish_time=scheduled_publish_time,
-        page_id=page_id,
+    return await _dispatch_publish(
+        async_mode,
+        job_store,
+        lambda: publisher.publish_reel(
+            video_bytes,
+            description=description,
+            thumbnail=thumb_payload,
+            draft=draft,
+            scheduled_publish_time=scheduled_publish_time,
+            page_id=page_id,
+        ),
     )

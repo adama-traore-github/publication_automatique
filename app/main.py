@@ -11,14 +11,20 @@ from fastapi.responses import JSONResponse
 
 from .core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
 from .routers import facebook, system, tiktok
+from .services.jobs import PublishJobStore
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Gère le cycle de vie du pool HTTP partagé entre tous les adaptateurs."""
+    """Gère le cycle de vie du pool HTTP partagé et des jobs asynchrones."""
+    job_store = PublishJobStore()
+    app.state.job_store = job_store
     async with httpx.AsyncClient() as http_client:
         app.state.http_client = http_client
-        yield
+        try:
+            yield
+        finally:
+            await job_store.shutdown()
 
 
 def create_app() -> FastAPI:

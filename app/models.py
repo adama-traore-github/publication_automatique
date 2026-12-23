@@ -220,3 +220,26 @@ class FacebookPageInfo(BaseModel):
     id: str
     name: str | None = None
     tasks: list[str] = Field(default_factory=list)
+
+
+JobStatus = Literal["pending", "running", "completed", "failed"]
+
+
+class PublishJobAcceptedResponse(BaseModel):
+    """Réponse HTTP 202 quand une publication est exécutée en arrière-plan."""
+
+    job_id: str
+    status: JobStatus = "pending"
+    status_url: str
+    detail: str = "Publication mise en file d'attente."
+
+
+class PublishJobStatusResponse(BaseModel):
+    """État courant d'un job de publication asynchrone."""
+
+    job_id: str
+    status: JobStatus
+    created_at: float
+    updated_at: float
+    result: FacebookPublishResponse | None = None
+    error: str | None = None
