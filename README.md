@@ -107,6 +107,8 @@ Voir `.env.example` :
 | `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ✅ testé en live (publication + miniature) |
 | `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) |
+| `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ⏳ non testé en live |
+| `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
 
 ## Contrainte TikTok importante
 
@@ -216,6 +218,16 @@ curl -X POST https://publication-automatique.onrender.com/facebook/publish/reel 
 # Suivre un job asynchrone (retourne pending / running / completed / failed)
 curl -H "X-API-Key: $API_KEY" \
   https://publication-automatique.onrender.com/facebook/jobs/<job_id>
+
+# Modifier le texte d'un post existant (médias non modifiables chez Meta)
+curl -X PATCH https://publication-automatique.onrender.com/facebook/posts/<post_id> \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{"message": "Texte mis à jour !"}'
+
+# Supprimer un post existant
+curl -X DELETE "https://publication-automatique.onrender.com/facebook/posts/<post_id>" \
+  -H "X-API-Key: $API_KEY"
 ```
 
 > **Note sur `async_mode=true`** : disponible sur `/facebook/publish/video/upload`, `/facebook/publish/story/video` et `/facebook/publish/reel`. Défaut `false` (synchrone, rétrocompatible). Les jobs sont stockés en mémoire (mono-worker, max 2 en parallèle, TTL 1h, max 100 entrées) : perdus en cas de redémarrage serveur.

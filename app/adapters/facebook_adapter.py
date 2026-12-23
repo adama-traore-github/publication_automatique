@@ -16,6 +16,7 @@ from .http_utils import safe_json_error_summary
 GRAPH_BASE = "https://graph.facebook.com"
 GRAPH_VIDEO_BASE = "https://graph-video.facebook.com"
 PAGE_ID_RE = re.compile(r"^\d{5,30}$")
+POST_ID_RE = re.compile(r"^\d{5,30}(_\d{5,30})?$")
 
 
 class FacebookPageAdapter:
@@ -470,4 +471,74 @@ class FacebookPageAdapter:
             post_id=post_id,
             page_id=target_id,
             detail=detail,
+        )
+
+    def _validate_post_and_page(self, post_id: str, page_id: str | None) -> tuple[str, str]:
+        """Valide le format de post_id et déduit la Page si post_id est au format page_id_item_id."""
+        cleaned = post_id.strip()
+        if not POST_ID_RE.match(cleaned):
+            raise MediaValidationError(
+                "Format 'post_id' invalide (chiffres uniquement ou format page_id_post_id)."
+            )
+        if "_" in cleaned:
+            prefix_page_id = cleaned.split("_", 1)[0]
+            if page_id is not None:
+                resolved = self._resolve_page_id(page_id)
+                if resolved != prefix_page_id:
+                    raise MediaValidationError(
+                        "Le 'page_id' fourni ne correspond pas au préfixe du 'post_id'."
+                    )
+                return cleaned, resolved
+            return cleaned, prefix_page_id
+        return cleaned, self._resolve_page_id(page_id)
+
+    async def update_post_message(
+        self,
+        post_id: str,
+        message: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse:
+        """Met à jour le texte d'un post Facebook existant via POST /{post_id}."""
+        if not message or not message.strip():
+            raise MediaValidationError("Le message ne peut pas être vide.")
+        cleaned_post_id, target_id = self._validate_post_and_page(post_id, page_id)
+        page_token = await self._get_page_token(target_id)
+        res = await self._request(
+            "POST",
+            f"/{cleaned_post_id}",
+            data={"message": message, "access_token": page_token},
+        )
+        if res.get("success") is False:
+            raise ExternalServiceError(
+                f"Meta a refusé la modification du post {cleaned_post_id}."
+            )
+        return FacebookPublishResponse(
+            post_id=cleaned_post_id,
+            page_id=target_id,
+            detail="Texte du post mis à jour sur Facebook",
+        )
+
+    async def delete_post(
+        self,
+        post_id: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse:
+        """Supprime un post Facebook existant via DELETE /{post_id}."""
+        cleaned_post_id, target_id = self._validate_post_and_page(post_id, page_id)
+        page_token = await self._get_page_token(target_id)
+        res = await self._request(
+            "DELETE",
+            f"/{cleaned_post_id}",
+            params={"access_token": page_token},
+        )
+        if res.get("success") is False:
+            raise ExternalServiceError(
+                f"Meta a refusé la suppression du post {cleaned_post_id}."
+            )
+        return FacebookPublishResponse(
+            post_id=cleaned_post_id,
+            page_id=target_id,
+            detail="Post supprimé sur Facebook",
         )

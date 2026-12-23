@@ -125,6 +125,24 @@ class SocialReelPublisher(Protocol):
     ) -> FacebookPublishResponse: ...
 
 
+@runtime_checkable
+class SocialPostManager(Protocol):
+    async def update_post_message(
+        self,
+        post_id: str,
+        message: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse: ...
+
+    async def delete_post(
+        self,
+        post_id: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookPublishResponse: ...
+
+
 # --- Contrat de stockage temporaire des médias locaux ---
 @runtime_checkable
 class ImageStorage(Protocol):

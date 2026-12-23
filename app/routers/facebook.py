@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from .. import models
@@ -16,6 +16,7 @@ from ..ports.publisher import (
     ImageStorage,
     PageDirectory,
     SocialPhotosPublisher,
+    SocialPostManager,
     SocialReelPublisher,
     SocialStoryPublisher,
     SocialTextPublisher,
@@ -259,3 +260,29 @@ async def publish_reel(
             page_id=page_id,
         ),
     )
+
+
+@router.patch("/posts/{post_id}", response_model=models.FacebookPublishResponse)
+async def update_post(
+    post_id: str,
+    request: models.FacebookUpdatePostRequest,
+    manager: SocialPostManager = Depends(get_facebook_adapter),
+):
+    return await manager.update_post_message(
+        post_id=post_id,
+        message=request.message,
+        page_id=request.page_id,
+    )
+
+
+@router.delete("/posts/{post_id}", response_model=models.FacebookPublishResponse)
+async def delete_post(
+    post_id: str,
+    page_id: str | None = Query(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique ou alias (déduit du préfixe de post_id si absent)",
+    ),
+    manager: SocialPostManager = Depends(get_facebook_adapter),
+):
+    return await manager.delete_post(post_id=post_id, page_id=page_id)

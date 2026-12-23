@@ -224,6 +224,17 @@ class FacebookPageInfo(BaseModel):
     tasks: list[str] = Field(default_factory=list)
 
 
+class FacebookUpdatePostRequest(BaseModel):
+    """Requête de modification du texte d'un post Facebook existant."""
+
+    message: str = Field(..., min_length=1, max_length=63206)
+    page_id: str | None = Field(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique ou alias (déduit du préfixe de post_id si absent)",
+    )
+
+
 JobStatus = Literal["pending", "running", "completed", "failed"]
 
 
