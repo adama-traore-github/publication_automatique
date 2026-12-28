@@ -6,10 +6,11 @@ Procédure pour obtenir un token **sans expiration** via un **Utilisateur systè
 
 1. Va sur **https://developers.facebook.com/** → **Mes apps** → **Créer une app**.
 2. Cas d'utilisation : clique sur **Tout (20)** → choisis **« Tout gérer sur votre Page »** (*Manage everything on your Page*).
-3. Dans le tableau de bord → **Cas d'utilisation** → **Personnaliser**, vérifie/ajoute ces **3 permissions** :
+3. Dans le tableau de bord → **Cas d'utilisation** → **Personnaliser**, vérifie/ajoute ces **4 permissions** :
    - `pages_manage_posts`
    - `pages_read_engagement`
    - `pages_show_list`
+   - `read_insights` *(requis pour `/facebook/insights` et `/facebook/reels/{video_id}/insights`)*
 
 ## 2. Configurer l'Utilisateur système (token « Jamais »)
 
@@ -24,8 +25,10 @@ Procédure pour obtenir un token **sans expiration** via un **Utilisateur systè
 5. Clique **Générer un token** :
    - App : ton app
    - Expiration : **Jamais** (*Never*)
-   - Autorisations : coche **uniquement** `pages_manage_posts`, `pages_read_engagement`, `pages_show_list`
+   - Autorisations : coche **uniquement** `pages_manage_posts`, `pages_read_engagement`, `pages_show_list`, `read_insights`
    - Copie le token immédiatement (Meta ne le réaffiche plus).
+
+> **Ajout d'une permission plus tard** : un token OAuth déjà émis n'est pas modifiable. Ajoute d'abord la permission dans **Meta for Developers → Cas d'utilisation → Personnaliser**, puis génère un nouveau token et remplace `FB_SYSTEM_USER_TOKEN`. Attention : le bouton **« Révoquer les tokens »** invalide **tous** les tokens de ce System User d'un coup.
 
 > **Sécurité** : ne committe et ne partage jamais ce token. S'il est exposé, révoque-le immédiatement dans **Utilisateurs système → Révoquer les tokens**, puis génère-en un nouveau.
 

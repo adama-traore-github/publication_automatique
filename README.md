@@ -12,7 +12,7 @@ API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos,
 - Authentification obligatoire par en-tête `X-API-Key` (fail-closed)
 - Validation stricte des limites UTF-16 TikTok (`title` ≤ 90 et `description` ≤ 4000 pour les photos, `description` ≤ 2200 pour les vidéos)
 - Routes légales & OAuth prêtes pour TikTok for Developers (`/terms`, `/privacy`, `/auth/callback`)
-- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos), vidéo locale (+ miniature `thumb`), **Stories** photo/vidéo, **Reels** (publié / brouillon / programmé) et **programmation** (`scheduled_publish_time`)
+- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos), vidéo locale (+ miniature `thumb`), **Stories** photo/vidéo, **Reels** (publié / brouillon / programmé), **programmation** (`scheduled_publish_time`) et **statistiques / insights quotidiens** (permission `read_insights`)
 
 ## Structure du projet (architecture SOLID)
 
@@ -110,6 +110,8 @@ Voir `.env.example` :
 | `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) — ✅ testé en live |
 | `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
+| `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, requiert `read_insights`) — ⏳ à tester sur Render |
+| `GET` | `/facebook/reels/{video_id}/insights` | `X-API-Key` | Métriques détaillées d'un Reel (lectures, temps moyen, rétention, requiert `read_insights`) — ⏳ à tester sur Render |
 
 ## Contrainte TikTok importante
 
@@ -229,7 +231,17 @@ curl -X PATCH https://publication-automatique.onrender.com/facebook/posts/<post_
 # Supprimer un post existant
 curl -X DELETE "https://publication-automatique.onrender.com/facebook/posts/<post_id>" \
   -H "X-API-Key: $API_KEY"
+
+# Récupérer les stats et courbes quotidiennes de la Page (requiert read_insights)
+curl -H "X-API-Key: $API_KEY" \
+  "https://publication-automatique.onrender.com/facebook/insights?page_id=<page_id>&days=14"
+
+# Récupérer les insights détaillés d'un Reel (lectures, temps moyen, rétention)
+curl -H "X-API-Key: $API_KEY" \
+  "https://publication-automatique.onrender.com/facebook/reels/<video_id>/insights?page_id=<page_id>"
 ```
+
+> **Note `read_insights` (Meta Graph API v22+)** : les anciennes métriques `page_impressions` / `page_fans` sont dépréciées ; `/facebook/insights` utilise `page_media_view`, `page_total_media_view_unique`, `page_follows`, `page_daily_follows_unique`, `page_views_total` et `page_post_engagements`. Le champ `read_insights_available` indique immédiatement si la permission est active sur le token déployé.
 
 > **Note sur `async_mode=true`** : disponible sur `/facebook/publish/video/upload`, `/facebook/publish/story/video` et `/facebook/publish/reel`. Défaut `false` (synchrone, rétrocompatible). Les jobs sont stockés en mémoire (mono-worker, max 2 en parallèle, TTL 1h, max 100 entrées) : perdus en cas de redémarrage serveur.
 

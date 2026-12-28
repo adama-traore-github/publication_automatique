@@ -15,6 +15,7 @@ from ..http.uploads import VIDEO_MIME_TO_EXT, read_upload_limited, resolve_video
 from ..ports.publisher import (
     ImageStorage,
     PageDirectory,
+    SocialInsightsReader,
     SocialPhotosPublisher,
     SocialPostManager,
     SocialReelPublisher,
@@ -286,3 +287,37 @@ async def delete_post(
     manager: SocialPostManager = Depends(get_facebook_adapter),
 ):
     return await manager.delete_post(post_id=post_id, page_id=page_id)
+
+
+@router.get("/insights", response_model=models.FacebookPageInsightsResponse)
+async def get_page_insights(
+    days: int = Query(
+        default=14,
+        ge=1,
+        le=90,
+        description="Nombre de jours d'historique quotidien (1 à 90)",
+    ),
+    page_id: str | None = Query(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique de la Page ou alias (défaut : FB_PAGE_ID)",
+    ),
+    reader: SocialInsightsReader = Depends(get_facebook_adapter),
+):
+    return await reader.get_page_insights(days=days, page_id=page_id)
+
+
+@router.get(
+    "/reels/{video_id}/insights",
+    response_model=models.FacebookReelInsightsResponse,
+)
+async def get_reel_insights(
+    video_id: str,
+    page_id: str | None = Query(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique de la Page ou alias (défaut : FB_PAGE_ID)",
+    ),
+    reader: SocialInsightsReader = Depends(get_facebook_adapter),
+):
+    return await reader.get_reel_insights(video_id=video_id, page_id=page_id)

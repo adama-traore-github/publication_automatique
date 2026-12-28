@@ -2,7 +2,7 @@
 
 from enum import Enum
 import time
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
@@ -233,6 +233,34 @@ class FacebookUpdatePostRequest(BaseModel):
         pattern=r"^[a-zA-Z0-9_-]{1,40}$",
         description="ID numérique ou alias (déduit du préfixe de post_id si absent)",
     )
+
+
+class FacebookInsightPoint(BaseModel):
+    """Point quotidien retourné par Meta Page Insights."""
+
+    end_time: str
+    value: int | float | dict[str, Any] | None = None
+
+
+class FacebookPageInsightsResponse(BaseModel):
+    """Statistiques de base et courbes quotidiennes d'une Page Facebook."""
+
+    page_id: str
+    name: str | None = None
+    followers_count: int | None = None
+    fan_count: int | None = None
+    talking_about_count: int | None = None
+    days: int
+    read_insights_available: bool
+    insights: dict[str, list[FacebookInsightPoint]] = Field(default_factory=dict)
+
+
+class FacebookReelInsightsResponse(BaseModel):
+    """Métriques détaillées (lectures, temps moyen, rétention) d'un Reel Facebook."""
+
+    video_id: str
+    page_id: str
+    metrics: dict[str, Any] = Field(default_factory=dict)
 
 
 JobStatus = Literal["pending", "running", "completed", "failed"]

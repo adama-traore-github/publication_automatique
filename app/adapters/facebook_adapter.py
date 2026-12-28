@@ -4,19 +4,37 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 import httpx
 
 from ..core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
 from ..core.limits import MAX_FB_CAROUSEL_PHOTOS, MAX_FB_PHOTO_BYTES
-from ..models import FacebookPageInfo, FacebookPublishResponse, validate_fb_schedule_time
+from ..models import (
+    FacebookInsightPoint,
+    FacebookPageInfo,
+    FacebookPageInsightsResponse,
+    FacebookPublishResponse,
+    FacebookReelInsightsResponse,
+    validate_fb_schedule_time,
+)
 from .http_utils import safe_json_error_summary
 
 GRAPH_BASE = "https://graph.facebook.com"
 GRAPH_VIDEO_BASE = "https://graph-video.facebook.com"
 PAGE_ID_RE = re.compile(r"^\d{5,30}$")
 POST_ID_RE = re.compile(r"^\d{5,30}(_\d{5,30})?$")
+VIDEO_ID_RE = re.compile(r"^\d{5,30}$")
+# Métriques actuelles Meta Graph API v22+ (page_impressions/page_fans sont dépréciées)
+PAGE_INSIGHT_METRICS = (
+    "page_media_view",
+    "page_total_media_view_unique",
+    "page_follows",
+    "page_daily_follows_unique",
+    "page_views_total",
+    "page_post_engagements",
+)
 
 
 class FacebookPageAdapter:
@@ -541,4 +559,104 @@ class FacebookPageAdapter:
             post_id=cleaned_post_id,
             page_id=target_id,
             detail="Post supprimé sur Facebook",
+        )
+
+    async def get_page_insights(
+        self,
+        *,
+        days: int = 14,
+        page_id: str | None = None,
+    ) -> FacebookPageInsightsResponse:
+        """Récupère les compteurs de base et courbes quotidiennes (requiert `read_insights`)."""
+        if not 1 <= days <= 90:
+            raise MediaValidationError("Le paramètre 'days' doit être compris entre 1 et 90.")
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+
+        basic = await self._request(
+            "GET",
+            f"/{target_id}",
+            params={
+                "fields": "id,name,followers_count,fan_count,talking_about_count",
+                "access_token": page_token,
+            },
+        )
+        until = int(time.time())
+        since = until - days * 86400
+        raw_insights = await self._request(
+            "GET",
+            f"/{target_id}/insights",
+            params={
+                "metric": ",".join(PAGE_INSIGHT_METRICS),
+                "period": "day",
+                "since": str(since),
+                "until": str(until),
+                "access_token": page_token,
+            },
+        )
+        entries = raw_insights.get("data")
+        insights: dict[str, list[FacebookInsightPoint]] = {}
+        if isinstance(entries, list):
+            for metric_item in entries:
+                if not isinstance(metric_item, dict):
+                    continue
+                name = metric_item.get("name")
+                values = metric_item.get("values")
+                if not isinstance(name, str) or not isinstance(values, list):
+                    continue
+                insights[name] = [
+                    FacebookInsightPoint(
+                        end_time=str(pt.get("end_time", "")),
+                        value=pt.get("value"),
+                    )
+                    for pt in values
+                    if isinstance(pt, dict) and pt.get("end_time") is not None
+                ]
+
+        return FacebookPageInsightsResponse(
+            page_id=target_id,
+            name=basic.get("name"),
+            followers_count=basic.get("followers_count"),
+            fan_count=basic.get("fan_count"),
+            talking_about_count=basic.get("talking_about_count"),
+            days=days,
+            read_insights_available=bool(insights),
+            insights=insights,
+        )
+
+    async def get_reel_insights(
+        self,
+        video_id: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookReelInsightsResponse:
+        """Récupère les métriques détaillées d'un Reel via `/{video_id}/video_insights`."""
+        cleaned = video_id.strip()
+        if not VIDEO_ID_RE.match(cleaned):
+            raise MediaValidationError(
+                "Format 'video_id' invalide (5 à 30 chiffres attendus)."
+            )
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+        raw = await self._request(
+            "GET",
+            f"/{cleaned}/video_insights",
+            params={"access_token": page_token},
+        )
+        metrics: dict[str, Any] = {}
+        entries = raw.get("data")
+        if isinstance(entries, list):
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                name = item.get("name")
+                values = item.get("values")
+                if isinstance(name, str) and isinstance(values, list) and values:
+                    first = values[0]
+                    if isinstance(first, dict) and "value" in first:
+                        metrics[name] = first["value"]
+        return FacebookReelInsightsResponse(
+            video_id=cleaned,
+            page_id=target_id,
+            metrics=metrics,
         )

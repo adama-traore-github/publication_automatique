@@ -11,7 +11,9 @@ from typing import Protocol, runtime_checkable
 
 from ..models import (
     FacebookPageInfo,
+    FacebookPageInsightsResponse,
     FacebookPublishResponse,
+    FacebookReelInsightsResponse,
     PrivacyLevel,
     PublishCarouselRequest,
     PublishResponse,
@@ -141,6 +143,23 @@ class SocialPostManager(Protocol):
         *,
         page_id: str | None = None,
     ) -> FacebookPublishResponse: ...
+
+
+@runtime_checkable
+class SocialInsightsReader(Protocol):
+    async def get_page_insights(
+        self,
+        *,
+        days: int = 14,
+        page_id: str | None = None,
+    ) -> FacebookPageInsightsResponse: ...
+
+    async def get_reel_insights(
+        self,
+        video_id: str,
+        *,
+        page_id: str | None = None,
+    ) -> FacebookReelInsightsResponse: ...
 
 
 # --- Contrat de stockage temporaire des médias locaux ---
