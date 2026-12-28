@@ -103,7 +103,7 @@ Voir `.env.example` :
 | `POST` | `/publish/carousel` | `X-API-Key` | Publie 1 image ou un carrousel depuis des URLs vérifiées |
 | `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) — ✅ testé |
-| `GET` | `/facebook/token-check` | `X-API-Key` | Diagnostique les permissions actives du token Meta (`read_insights_granted`, Pages, sans secrets) — ⏳ à tester sur Render |
+| `GET` | `/facebook/token-check` | `X-API-Key` | Diagnostique les permissions actives du token Meta (`read_insights_granted`, Pages, sans secrets) — ✅ testé en live |
 | `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ✅ testé en live (carrousel 4 images) |
 | `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ⏳ non testé en live |
@@ -114,7 +114,7 @@ Voir `.env.example` :
 | `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
 | `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, repli métrique par métrique, requiert `read_insights`) — ✅ testé en live |
-| `GET` | `/facebook/reels` | `X-API-Key` | Liste les derniers Reels publiés (`id`, vues, date, durée, `limit` 1–100) — ⏳ à tester sur Render |
+| `GET` | `/facebook/reels` | `X-API-Key` | Liste les derniers Reels publiés (`id`, vues, date, durée, `limit` 1–100) — ✅ testé en live |
 | `GET` | `/facebook/reels/{video_id}/insights` | `X-API-Key` | Métriques détaillées d'un Reel (lectures, temps moyen, rétention, requiert `read_insights`) — ✅ testé en live |
 
 ## Contrainte TikTok importante
