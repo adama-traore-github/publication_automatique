@@ -38,6 +38,11 @@ async def list_pages(directory: PageDirectory = Depends(get_facebook_adapter)):
     return await directory.list_pages()
 
 
+@router.get("/token-check", response_model=models.FacebookTokenCheckResponse)
+async def check_token(directory: PageDirectory = Depends(get_facebook_adapter)):
+    return await directory.check_token()
+
+
 @router.post("/publish/text", response_model=models.FacebookPublishResponse)
 async def publish_text(
     request: models.FacebookTextRequest,
@@ -305,6 +310,24 @@ async def get_page_insights(
     reader: SocialInsightsReader = Depends(get_facebook_adapter),
 ):
     return await reader.get_page_insights(days=days, page_id=page_id)
+
+
+@router.get("/reels", response_model=list[models.FacebookReelSummary])
+async def list_reels(
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=100,
+        description="Nombre maximal de Reels retournés (1 à 100)",
+    ),
+    page_id: str | None = Query(
+        default=None,
+        pattern=r"^[a-zA-Z0-9_-]{1,40}$",
+        description="ID numérique de la Page ou alias (défaut : FB_PAGE_ID)",
+    ),
+    reader: SocialInsightsReader = Depends(get_facebook_adapter),
+):
+    return await reader.list_reels(limit=limit, page_id=page_id)
 
 
 @router.get(

@@ -12,7 +12,8 @@ API FastAPI de publication sur TikTok et sur des Pages Facebook (texte, vidéos,
 - Authentification obligatoire par en-tête `X-API-Key` (fail-closed)
 - Validation stricte des limites UTF-16 TikTok (`title` ≤ 90 et `description` ≤ 4000 pour les photos, `description` ≤ 2200 pour les vidéos)
 - Routes légales & OAuth prêtes pour TikTok for Developers (`/terms`, `/privacy`, `/auth/callback`)
-- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos), vidéo locale (+ miniature `thumb`), **Stories** photo/vidéo, **Reels** (publié / brouillon / programmé), **programmation** (`scheduled_publish_time`) et **statistiques / insights quotidiens** (permission `read_insights`)
+- Publication sur **Pages Facebook** via Meta Graph API (System User token permanent) : texte/lien, image unique, carrousel (2 à 10 photos), vidéo locale (+ miniature `thumb`), **Stories** photo/vidéo, **Reels** (publié / brouillon / programmé), **programmation** (`scheduled_publish_time`), **cache `page_token` TTL** (empreinte SHA-256), **diagnostic token** (`/facebook/token-check`) et **statistiques / insights quotidiens** (repli métrique par métrique, permission `read_insights`)
+- Persistance **SQLite optionnelle** pour les jobs asynchrones (`JOBS_DB_PATH`), Infrastructure as Code (`render.yaml`), suite de tests `pytest` et CI GitHub Actions (`.github/workflows/ci.yml`)
 
 ## Structure du projet (architecture SOLID)
 
@@ -83,6 +84,7 @@ Voir `.env.example` :
 | `FB_PAGE_ALIASES` | Mapping JSON optionnel `alias -> page_id` (ex. `{"page1":"123...","page2":"456..."}`) |
 | `FB_GRAPH_VERSION` | Version Meta Graph API (défaut : `v22.0`) |
 | `PORT` | Port HTTP d'écoute uvicorn dans Docker / Render (défaut : `8000`) |
+| `JOBS_DB_PATH` | Chemin SQLite optionnel pour persister l'état des jobs async (défaut : mémoire uniquement) |
 
 ## Endpoints API
 
@@ -101,6 +103,7 @@ Voir `.env.example` :
 | `POST` | `/publish/carousel` | `X-API-Key` | Publie 1 image ou un carrousel depuis des URLs vérifiées |
 | `POST` | `/webhook` | `X-API-Key` | Webhook générique (`video`, `carousel`, `carrousel`, `image`, `photo`) |
 | `GET` | `/facebook/pages` | `X-API-Key` | Liste les Pages Facebook accessibles (sans tokens) — ✅ testé |
+| `GET` | `/facebook/token-check` | `X-API-Key` | Diagnostique les permissions actives du token Meta (`read_insights_granted`, Pages, sans secrets) — ⏳ à tester sur Render |
 | `POST` | `/facebook/publish/text` | `X-API-Key` | Publie ou programme un texte (avec lien optionnel) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ✅ testé en live (carrousel 4 images) |
 | `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ⏳ non testé en live |
@@ -110,7 +113,8 @@ Voir `.env.example` :
 | `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) — ✅ testé en live |
 | `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
-| `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, requiert `read_insights`) — ✅ testé en live |
+| `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, repli métrique par métrique, requiert `read_insights`) — ✅ testé en live |
+| `GET` | `/facebook/reels` | `X-API-Key` | Liste les derniers Reels publiés (`id`, vues, date, durée, `limit` 1–100) — ⏳ à tester sur Render |
 | `GET` | `/facebook/reels/{video_id}/insights` | `X-API-Key` | Métriques détaillées d'un Reel (lectures, temps moyen, rétention, requiert `read_insights`) — ✅ testé en live |
 
 ## Contrainte TikTok importante
@@ -236,6 +240,14 @@ curl -X DELETE "https://publication-automatique.onrender.com/facebook/posts/<pos
 curl -H "X-API-Key: $API_KEY" \
   "https://publication-automatique.onrender.com/facebook/insights?page_id=<page_id>&days=14"
 
+# Diagnostiquer les permissions du token Meta actif (sans exposer les secrets)
+curl -H "X-API-Key: $API_KEY" \
+  "https://publication-automatique.onrender.com/facebook/token-check"
+
+# Lister les derniers Reels publiés (IDs, vues, date, durée)
+curl -H "X-API-Key: $API_KEY" \
+  "https://publication-automatique.onrender.com/facebook/reels?page_id=<page_id>&limit=20"
+
 # Récupérer les insights détaillés d'un Reel (lectures, temps moyen, rétention)
 curl -H "X-API-Key: $API_KEY" \
   "https://publication-automatique.onrender.com/facebook/reels/<video_id>/insights?page_id=<page_id>"
@@ -243,7 +255,16 @@ curl -H "X-API-Key: $API_KEY" \
 
 > **Note `read_insights` (Meta Graph API v22+)** : les anciennes métriques `page_impressions` / `page_fans` sont dépréciées ; `/facebook/insights` utilise `page_media_view`, `page_total_media_view_unique`, `page_follows`, `page_daily_follows_unique`, `page_views_total` et `page_post_engagements`. Le champ `read_insights_available` indique immédiatement si la permission est active sur le token déployé.
 
-> **Note sur `async_mode=true`** : disponible sur `/facebook/publish/video/upload`, `/facebook/publish/story/video` et `/facebook/publish/reel`. Défaut `false` (synchrone, rétrocompatible). Les jobs sont stockés en mémoire (mono-worker, max 2 en parallèle, TTL 1h, max 100 entrées) : perdus en cas de redémarrage serveur.
+> **Note sur `async_mode=true`** : disponible sur `/facebook/publish/video/upload`, `/facebook/publish/story/video` et `/facebook/publish/reel`. Défaut `false` (synchrone, rétrocompatible). Sans `JOBS_DB_PATH`, les jobs sont stockés en mémoire (mono-worker, max 2 en parallèle, TTL 1h, max 100 entrées) : perdus en cas de redémarrage serveur. Avec `JOBS_DB_PATH`, ils persistent sur disque SQLite *(note : sur Render sans Persistent Disk payant, le disque local reste éphémère à chaque redeploy)*.
+
+## Tests & CI
+
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+Le workflow GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml) exécute automatiquement `pytest` sur chaque push/PR vers `main`. La configuration de déploiement Render est versionnée dans [`render.yaml`](render.yaml).
 
 Passe `page_id` dans le JSON ou le formulaire pour cibler une autre Page attribuée au même *System User*. `scheduled_publish_time` (timestamp Unix, 10 min à 29 jours) est accepté sur `/text`, `/photos/upload`, `/video/upload` et `/reel`.
 

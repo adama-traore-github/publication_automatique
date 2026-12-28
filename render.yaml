@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: publication-automatique
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: FB_GRAPH_VERSION
+        value: "v22.0"
+      - key: MEDIA_TTL_SECONDS
+        value: "1800"
+      - key: API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: TIKTOK_ACCESS_TOKEN
+        sync: false
+      - key: TIKTOK_CLIENT_KEY
+        sync: false
+      - key: TIKTOK_CLIENT_SECRET
+        sync: false
+      - key: TIKTOK_REFRESH_TOKEN
+        sync: false
+      - key: FB_SYSTEM_USER_TOKEN
+        sync: false
+      - key: FB_PAGE_ID
+        sync: false
+      - key: FB_PAGE_ALIASES
+        sync: false
+      - key: JOBS_DB_PATH
+        sync: false

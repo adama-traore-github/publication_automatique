@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 from fastapi import Depends, HTTPException, Request
 
-from .adapters.facebook_adapter import FacebookPageAdapter
+from .adapters.facebook_adapter import FacebookPageAdapter, PageTokenCache
 from .adapters.media_store import LocalImageStore
 from .adapters.tiktok_adapter import TikTokOAuthAdapter, TikTokPublisherAdapter
 from .core.config import Settings
@@ -75,9 +75,15 @@ def get_tiktok_oauth(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+def get_fb_token_cache(request: Request) -> PageTokenCache | None:
+    """Fournit le cache TTL des tokens de Page géré par le lifespan FastAPI."""
+    return getattr(request.app.state, "fb_token_cache", None)
+
+
 def get_facebook_adapter(
     http_client: httpx.AsyncClient = Depends(get_http_client),
     settings: Settings = Depends(get_settings),
+    token_cache: PageTokenCache | None = Depends(get_fb_token_cache),
 ) -> FacebookPageAdapter:
     """Fournit l'adaptateur Meta Graph API ; renvoie HTTP 503 si le token est absent."""
     try:
@@ -87,6 +93,7 @@ def get_facebook_adapter(
             default_page_id=settings.fb_page_id,
             graph_version=settings.fb_graph_version,
             page_aliases=settings.fb_page_aliases,
+            token_cache=token_cache,
         )
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

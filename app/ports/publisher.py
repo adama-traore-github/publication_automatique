@@ -14,6 +14,8 @@ from ..models import (
     FacebookPageInsightsResponse,
     FacebookPublishResponse,
     FacebookReelInsightsResponse,
+    FacebookReelSummary,
+    FacebookTokenCheckResponse,
     PrivacyLevel,
     PublishCarouselRequest,
     PublishResponse,
@@ -52,6 +54,7 @@ class OAuthCodeExchanger(Protocol):
 @runtime_checkable
 class PageDirectory(Protocol):
     async def list_pages(self) -> list[FacebookPageInfo]: ...
+    async def check_token(self) -> FacebookTokenCheckResponse: ...
 
 
 @runtime_checkable
@@ -160,6 +163,13 @@ class SocialInsightsReader(Protocol):
         *,
         page_id: str | None = None,
     ) -> FacebookReelInsightsResponse: ...
+
+    async def list_reels(
+        self,
+        *,
+        limit: int = 20,
+        page_id: str | None = None,
+    ) -> list[FacebookReelSummary]: ...
 
 
 # --- Contrat de stockage temporaire des médias locaux ---

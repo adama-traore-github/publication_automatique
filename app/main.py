@@ -9,6 +9,8 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from .adapters.facebook_adapter import PageTokenCache
+from .core.config import load_settings
 from .core.exceptions import ConfigurationError, ExternalServiceError, MediaValidationError
 from .routers import facebook, system, tiktok
 from .services.jobs import PublishJobStore
@@ -16,10 +18,11 @@ from .services.jobs import PublishJobStore
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Gère le cycle de vie du pool HTTP partagé et des jobs asynchrones."""
-    # Ressources créées une seule fois au démarrage et fermées proprement à l'arrêt
-    job_store = PublishJobStore()
+    """Gère le cycle de vie du pool HTTP partagé, du cache Meta et des jobs asynchrones."""
+    settings = load_settings()
+    job_store = PublishJobStore(db_path=settings.jobs_db_path)
     app.state.job_store = job_store
+    app.state.fb_token_cache = PageTokenCache()
     async with httpx.AsyncClient() as http_client:
         app.state.http_client = http_client
         try:

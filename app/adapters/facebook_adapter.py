@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import re
 import time
@@ -17,6 +19,8 @@ from ..models import (
     FacebookPageInsightsResponse,
     FacebookPublishResponse,
     FacebookReelInsightsResponse,
+    FacebookReelSummary,
+    FacebookTokenCheckResponse,
     validate_fb_schedule_time,
 )
 from .http_utils import safe_json_error_summary
@@ -37,8 +41,48 @@ PAGE_INSIGHT_METRICS = (
 )
 
 
+DEFAULT_PAGE_TOKEN_TTL_SECONDS = 900
+
+
+class PageTokenCache:
+    """Cache mémoire TTL des page_access_token indexé par empreinte SHA-256."""
+
+    def __init__(self, ttl_seconds: int = DEFAULT_PAGE_TOKEN_TTL_SECONDS) -> None:
+        self._ttl_seconds = max(30, ttl_seconds)
+        self._lock = asyncio.Lock()
+        self._entries: dict[tuple[str, str], tuple[str, float]] = {}
+
+    @staticmethod
+    def _key(system_user_token: str, page_id: str) -> tuple[str, str]:
+        # Ne conserve jamais le System User Token brut comme clé de cache
+        digest = hashlib.sha256(system_user_token.encode("utf-8")).hexdigest()
+        return (digest, page_id)
+
+    async def get(self, system_user_token: str, page_id: str) -> str | None:
+        key = self._key(system_user_token, page_id)
+        async with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            token, expires_at = entry
+            if time.monotonic() >= expires_at:
+                self._entries.pop(key, None)
+                return None
+            return token
+
+    async def set(self, system_user_token: str, page_id: str, page_token: str) -> None:
+        key = self._key(system_user_token, page_id)
+        async with self._lock:
+            self._entries[key] = (page_token, time.monotonic() + self._ttl_seconds)
+
+    async def invalidate(self, system_user_token: str, page_id: str) -> None:
+        key = self._key(system_user_token, page_id)
+        async with self._lock:
+            self._entries.pop(key, None)
+
+
 class FacebookPageAdapter:
-    """Implémente PageDirectory, SocialTextPublisher, SocialPhotosPublisher et SocialVideoPublisher."""
+    """Implémente les contrats Pages, publication, édition et insights Meta Graph API."""
 
     def __init__(
         self,
@@ -47,6 +91,7 @@ class FacebookPageAdapter:
         default_page_id: str = "",
         graph_version: str = "v22.0",
         page_aliases: dict[str, str] | None = None,
+        token_cache: PageTokenCache | None = None,
     ) -> None:
         if not system_user_token:
             raise ConfigurationError(
@@ -57,6 +102,7 @@ class FacebookPageAdapter:
         self._default_page_id = default_page_id
         self._graph_version = graph_version
         self._page_aliases = {k.lower(): v for k, v in (page_aliases or {}).items()}
+        self._token_cache = token_cache
 
     def _url(self, path: str, *, video: bool = False) -> str:
         base = GRAPH_VIDEO_BASE if video else GRAPH_BASE
@@ -87,6 +133,7 @@ class FacebookPageAdapter:
         files: dict[str, Any] | None = None,
         video: bool = False,
         timeout: float = 30.0,
+        cache_page_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             resp = await self._http.request(
@@ -103,8 +150,16 @@ class FacebookPageAdapter:
             ) from exc
 
         if resp.status_code >= 400:
+            summary = safe_json_error_summary(resp)
+            # Invalide le page_token en cache en cas d'erreur d'authentification Meta
+            if (
+                self._token_cache is not None
+                and cache_page_id
+                and (resp.status_code == 401 or "190" in summary)
+            ):
+                await self._token_cache.invalidate(self._system_user_token, cache_page_id)
             raise ExternalServiceError(
-                f"Meta Graph API {path} a retourné {resp.status_code}: {safe_json_error_summary(resp)}"
+                f"Meta Graph API {path} a retourné {resp.status_code}: {summary}"
             )
         try:
             payload = resp.json()
@@ -114,12 +169,21 @@ class FacebookPageAdapter:
             ) from exc
         if isinstance(payload, dict) and "error" in payload:
             err = payload["error"]
+            err_code = err.get("code")
+            if self._token_cache is not None and cache_page_id and err_code == 190:
+                await self._token_cache.invalidate(self._system_user_token, cache_page_id)
             raise ExternalServiceError(
-                f"Meta Graph API {path} a échoué: {err.get('code')} - {err.get('message')}"
+                f"Meta Graph API {path} a échoué: {err_code} - {err.get('message')}"
             )
         return payload
 
     async def _get_page_token(self, page_id: str) -> str:
+        # Réutilise le token de Page tant qu'il est en cache (réduit les appels /me/accounts)
+        if self._token_cache is not None:
+            cached = await self._token_cache.get(self._system_user_token, page_id)
+            if cached is not None:
+                return cached
+
         # Meta interdit de publier directement avec le System User Token :
         # on récupère d'abord la clé propre à la Page ciblée via GET /me/accounts.
         data = await self._request(
@@ -128,8 +192,12 @@ class FacebookPageAdapter:
             params={"fields": "id,access_token", "access_token": self._system_user_token},
         )
         for page in data.get("data", []):
-            if str(page.get("id")) == page_id and page.get("access_token"):
-                return str(page["access_token"])
+            pid = str(page.get("id"))
+            tok = page.get("access_token")
+            if pid and tok and self._token_cache is not None:
+                await self._token_cache.set(self._system_user_token, pid, str(tok))
+            if pid == page_id and tok:
+                return str(tok)
         raise ExternalServiceError(
             f"Page {page_id} introuvable ou non attribuée à ce System User."
         )
@@ -148,6 +216,26 @@ class FacebookPageAdapter:
             )
             for p in data.get("data", [])
         ]
+
+    async def check_token(self) -> FacebookTokenCheckResponse:
+        """Vérifie en direct les permissions accordées au token et les Pages accessibles."""
+        perms_data = await self._request(
+            "GET",
+            "/me/permissions",
+            params={"access_token": self._system_user_token},
+        )
+        granted = sorted(
+            str(p["permission"])
+            for p in perms_data.get("data", [])
+            if isinstance(p, dict) and p.get("status") == "granted" and p.get("permission")
+        )
+        pages = await self.list_pages()
+        return FacebookTokenCheckResponse(
+            valid=True,
+            granted_permissions=granted,
+            read_insights_granted="read_insights" in granted,
+            pages=pages,
+        )
 
     def _apply_schedule(self, data: dict[str, Any], scheduled_publish_time: int | None) -> bool:
         """Applique la programmation Meta (`published=false` + timestamp) si demandée."""
@@ -561,6 +649,29 @@ class FacebookPageAdapter:
             detail="Post supprimé sur Facebook",
         )
 
+    @staticmethod
+    def _parse_insights_entries(raw: dict[str, Any]) -> dict[str, list[FacebookInsightPoint]]:
+        entries = raw.get("data")
+        parsed: dict[str, list[FacebookInsightPoint]] = {}
+        if not isinstance(entries, list):
+            return parsed
+        for metric_item in entries:
+            if not isinstance(metric_item, dict):
+                continue
+            name = metric_item.get("name")
+            values = metric_item.get("values")
+            if not isinstance(name, str) or not isinstance(values, list):
+                continue
+            parsed[name] = [
+                FacebookInsightPoint(
+                    end_time=str(pt.get("end_time", "")),
+                    value=pt.get("value"),
+                )
+                for pt in values
+                if isinstance(pt, dict) and pt.get("end_time") is not None
+            ]
+        return parsed
+
     async def get_page_insights(
         self,
         *,
@@ -580,38 +691,52 @@ class FacebookPageAdapter:
                 "fields": "id,name,followers_count,fan_count,talking_about_count",
                 "access_token": page_token,
             },
+            cache_page_id=target_id,
         )
         until = int(time.time())
         since = until - days * 86400
-        raw_insights = await self._request(
-            "GET",
-            f"/{target_id}/insights",
-            params={
-                "metric": ",".join(PAGE_INSIGHT_METRICS),
-                "period": "day",
-                "since": str(since),
-                "until": str(until),
-                "access_token": page_token,
-            },
-        )
-        entries = raw_insights.get("data")
         insights: dict[str, list[FacebookInsightPoint]] = {}
-        if isinstance(entries, list):
-            for metric_item in entries:
-                if not isinstance(metric_item, dict):
-                    continue
-                name = metric_item.get("name")
-                values = metric_item.get("values")
-                if not isinstance(name, str) or not isinstance(values, list):
-                    continue
-                insights[name] = [
-                    FacebookInsightPoint(
-                        end_time=str(pt.get("end_time", "")),
-                        value=pt.get("value"),
+        unavailable: list[str] = []
+
+        try:
+            raw_insights = await self._request(
+                "GET",
+                f"/{target_id}/insights",
+                params={
+                    "metric": ",".join(PAGE_INSIGHT_METRICS),
+                    "period": "day",
+                    "since": str(since),
+                    "until": str(until),
+                    "access_token": page_token,
+                },
+                cache_page_id=target_id,
+            )
+            insights = self._parse_insights_entries(raw_insights)
+        except ExternalServiceError as exc:
+            # Si une seule métrique est dépréciée (code 100), Meta rejette tout le lot :
+            # on retente métrique par métrique pour ne pas perdre le reste des courbes.
+            if "100" not in str(exc):
+                raise
+            for metric in PAGE_INSIGHT_METRICS:
+                try:
+                    raw_single = await self._request(
+                        "GET",
+                        f"/{target_id}/insights",
+                        params={
+                            "metric": metric,
+                            "period": "day",
+                            "since": str(since),
+                            "until": str(until),
+                            "access_token": page_token,
+                        },
+                        cache_page_id=target_id,
                     )
-                    for pt in values
-                    if isinstance(pt, dict) and pt.get("end_time") is not None
-                ]
+                    insights.update(self._parse_insights_entries(raw_single))
+                except ExternalServiceError as single_exc:
+                    if "100" in str(single_exc):
+                        unavailable.append(metric)
+                    else:
+                        raise
 
         return FacebookPageInsightsResponse(
             page_id=target_id,
@@ -621,6 +746,7 @@ class FacebookPageAdapter:
             talking_about_count=basic.get("talking_about_count"),
             days=days,
             read_insights_available=bool(insights),
+            unavailable_metrics=unavailable,
             insights=insights,
         )
 
@@ -642,6 +768,7 @@ class FacebookPageAdapter:
             "GET",
             f"/{cleaned}/video_insights",
             params={"access_token": page_token},
+            cache_page_id=target_id,
         )
         metrics: dict[str, Any] = {}
         entries = raw.get("data")
@@ -660,3 +787,39 @@ class FacebookPageAdapter:
             page_id=target_id,
             metrics=metrics,
         )
+
+    async def list_reels(
+        self,
+        *,
+        limit: int = 20,
+        page_id: str | None = None,
+    ) -> list[FacebookReelSummary]:
+        """Liste les derniers Reels publiés sur une Page (IDs, vues, date, durée)."""
+        if not 1 <= limit <= 100:
+            raise MediaValidationError("Le paramètre 'limit' doit être compris entre 1 et 100.")
+        target_id = self._resolve_page_id(page_id)
+        page_token = await self._get_page_token(target_id)
+        raw = await self._request(
+            "GET",
+            f"/{target_id}/video_reels",
+            params={
+                "fields": "id,created_time,description,views,length",
+                "limit": str(limit),
+                "access_token": page_token,
+            },
+            cache_page_id=target_id,
+        )
+        reels: list[FacebookReelSummary] = []
+        for item in raw.get("data", []):
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            reels.append(
+                FacebookReelSummary(
+                    id=str(item["id"]),
+                    created_time=item.get("created_time"),
+                    description=item.get("description"),
+                    views=item.get("views"),
+                    length=item.get("length"),
+                )
+            )
+        return reels

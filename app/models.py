@@ -252,6 +252,7 @@ class FacebookPageInsightsResponse(BaseModel):
     talking_about_count: int | None = None
     days: int
     read_insights_available: bool
+    unavailable_metrics: list[str] = Field(default_factory=list)
     insights: dict[str, list[FacebookInsightPoint]] = Field(default_factory=dict)
 
 
@@ -261,6 +262,25 @@ class FacebookReelInsightsResponse(BaseModel):
     video_id: str
     page_id: str
     metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+class FacebookReelSummary(BaseModel):
+    """Résumé d'un Reel publié sur une Page Facebook."""
+
+    id: str
+    created_time: str | None = None
+    description: str | None = None
+    views: int | None = None
+    length: float | None = None
+
+
+class FacebookTokenCheckResponse(BaseModel):
+    """Diagnostic du token Meta actif (sans exposer aucun secret)."""
+
+    valid: bool
+    granted_permissions: list[str] = Field(default_factory=list)
+    read_insights_granted: bool
+    pages: list[FacebookPageInfo] = Field(default_factory=list)
 
 
 JobStatus = Literal["pending", "running", "completed", "failed"]

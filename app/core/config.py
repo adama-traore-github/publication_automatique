@@ -25,7 +25,7 @@ class Settings:
     public_base_url: str
     media_dir: Path
     media_ttl_seconds: int
-    verification_file: Path
+    jobs_db_path: Path | None
 
     # TikTok
     tiktok_access_token: str
@@ -101,12 +101,15 @@ def load_settings() -> Settings:
     raw_version = os.getenv("FB_GRAPH_VERSION", DEFAULT_GRAPH_VERSION).strip()
     graph_version = raw_version if GRAPH_VERSION_RE.match(raw_version) else DEFAULT_GRAPH_VERSION
 
+    raw_jobs_db = os.getenv("JOBS_DB_PATH", "").strip()
+    jobs_db_path = Path(raw_jobs_db) if raw_jobs_db else None
+
     return Settings(
         api_key=os.getenv("API_KEY", "").strip(),
         public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
         media_dir=BASE_DIR / "tmp_media",
         media_ttl_seconds=ttl,
-        verification_file=BASE_DIR / "tiktokoeZWaUoR6JZiWZHG1YvXt5LMaJvS0ul3.txt",
+        jobs_db_path=jobs_db_path,
         tiktok_access_token=os.getenv("TIKTOK_ACCESS_TOKEN", "").strip(),
         tiktok_client_key=os.getenv("TIKTOK_CLIENT_KEY", "").strip(),
         tiktok_client_secret=os.getenv("TIKTOK_CLIENT_SECRET", "").strip(),
