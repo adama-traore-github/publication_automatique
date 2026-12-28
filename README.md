@@ -82,6 +82,7 @@ Voir `.env.example` :
 | `FB_PAGE_ID` | ID numérique de la Page Facebook par défaut (optionnel si passé en requête) |
 | `FB_PAGE_ALIASES` | Mapping JSON optionnel `alias -> page_id` (ex. `{"page1":"123...","page2":"456..."}`) |
 | `FB_GRAPH_VERSION` | Version Meta Graph API (défaut : `v22.0`) |
+| `PORT` | Port HTTP d'écoute uvicorn dans Docker / Render (défaut : `8000`) |
 
 ## Endpoints API
 
@@ -104,9 +105,9 @@ Voir `.env.example` :
 | `POST` | `/facebook/publish/photos/upload` | `X-API-Key` | Publie ou programme 1 image ou un carrousel (2 à 10, JPEG/WebP/PNG ≤ 10 Mo) — ✅ testé en live (carrousel 4 images) |
 | `POST` | `/facebook/publish/video/upload` | `X-API-Key` | Publie ou programme une vidéo locale (MP4/MOV/WebM ≤ 200 Mo, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ⏳ non testé en live |
 | `POST` | `/facebook/publish/story/photo` | `X-API-Key` | Publie une Photo Story (`/photo_stories`, JPEG/WebP/PNG ≤ 10 Mo) — ⏳ non testé en live |
-| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ⏳ non testé en live |
+| `POST` | `/facebook/publish/story/video` | `X-API-Key` | Publie une Video Story (`/video_stories`, 9:16, 3–60 s recommandé, `async_mode=true` → `202`) — ✅ testé en live (`async_mode=true`, 1080×1920, 33 Mo, ~41s) |
 | `POST` | `/facebook/publish/reel` | `X-API-Key` | Publie, met en brouillon (`draft=true`) ou programme un Reel (`/video_reels`, `thumbnail` JPEG/PNG, `async_mode=true` → `202`) — ✅ testé en live (publication + miniature) |
-| `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) |
+| `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) — ✅ testé en live |
 | `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
 
@@ -171,7 +172,7 @@ Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via
 
 ### Facebook Pages (Meta Graph API)
 
-> **Statut (2026-12-23)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s), `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s) et `PATCH /facebook/posts/{post_id}` (édition de légende) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/*`, `DELETE /facebook/posts/{post_id}`, programmation/brouillon) restent à valider en live.
+> **Statut (2026-12-24)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s), `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s), `POST /facebook/publish/story/video` (`async_mode=true`, vidéo 1080×1920, 65,3s, 33 Mo : ~21s upload + ~20s Meta), `GET /facebook/jobs/{job_id}` et `PATCH /facebook/posts/{post_id}` (édition de légende) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/photo`, `DELETE /facebook/posts/{post_id}`, programmation/brouillon) restent à valider en live.
 
 ```bash
 # Lister les Pages accessibles (sans exposer les tokens)
