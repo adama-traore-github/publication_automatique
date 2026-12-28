@@ -110,8 +110,8 @@ Voir `.env.example` :
 | `GET` | `/facebook/jobs/{job_id}` | `X-API-Key` | Consulte l'état d'un job asynchrone (`pending`, `running`, `completed`, `failed`) — ✅ testé en live |
 | `PATCH` | `/facebook/posts/{post_id}` | `X-API-Key` | Modifie le texte (`message`) d'un post Facebook existant (médias non modifiables) — ✅ testé en live |
 | `DELETE` | `/facebook/posts/{post_id}` | `X-API-Key` | Supprime un post Facebook existant — ⏳ non testé en live |
-| `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, requiert `read_insights`) — ⏳ à tester sur Render |
-| `GET` | `/facebook/reels/{video_id}/insights` | `X-API-Key` | Métriques détaillées d'un Reel (lectures, temps moyen, rétention, requiert `read_insights`) — ⏳ à tester sur Render |
+| `GET` | `/facebook/insights` | `X-API-Key` | Stats de base + courbes quotidiennes (`days` 1–90, requiert `read_insights`) — ✅ testé en live |
+| `GET` | `/facebook/reels/{video_id}/insights` | `X-API-Key` | Métriques détaillées d'un Reel (lectures, temps moyen, rétention, requiert `read_insights`) — ✅ testé en live |
 
 ## Contrainte TikTok importante
 
