@@ -178,6 +178,8 @@ Le flux OAuth complet (authorization code, scopes, cron de rafraîchissement via
 
 ### Facebook Pages (Meta Graph API)
 
+> **⚠️ Mode Live obligatoire (ne pas publier en mode Développement)** : si l'app Meta n'est **pas publiée en ligne (*Live*)**, les publications créées via l'API (Reels, vidéos, carrousels, posts) sont **bloquées pour le public** — seuls les **admins, développeurs et testeurs** de l'app peuvent les voir (vues plafonnées à ~0–3). Passe l'app en ligne via **Meta for Developers → Publier** avant d'utiliser le pipeline en production (détails dans [TUTORIAL_FACEBOOK.md](TUTORIAL_FACEBOOK.md#5-passer-lapp-en-ligne-live--obligatoire-avant-de-publier)).
+
 > **Statut (2026-12-24)** : **Facebook opérationnel** pour la publication — `GET /facebook/pages`, `POST /facebook/publish/photos/upload` (carrousel 4 images JPEG, ~33s), `POST /facebook/publish/reel` (vidéo 1080×1920, 65s, 34 Mo + miniature PNG, ~3m25s), `POST /facebook/publish/story/video` (`async_mode=true`, vidéo 1080×1920, 65,3s, 33 Mo : ~21s upload + ~20s Meta), `GET /facebook/jobs/{job_id}` et `PATCH /facebook/posts/{post_id}` (édition de légende) validés en live sur Render. Prévoir un timeout client ≥ 300s pour les vidéos synchrones (ou passer `async_mode=true`). Les autres endpoints (`text`, `video/upload`, `story/photo`, `DELETE /facebook/posts/{post_id}`, programmation/brouillon) restent à valider en live.
 
 ```bash

@@ -58,9 +58,23 @@ curl -H "X-API-Key: $API_KEY" \
 2. Récupère son `id` via `GET /facebook/pages`.
 3. Passe `page_id` dans le JSON ou le formulaire des appels `/facebook/publish/*`. *(Sans `page_id`, `FB_PAGE_ID` est utilisé par défaut.)*
 
-## 5. Limites à connaître
+## 5. Passer l'app en ligne (**Live**) — OBLIGATOIRE avant de publier
 
-- **Propres Pages uniquement** : aucune App Review nécessaire.
-- **Pages de clients externes** : App Review Meta + mode Live + vérification d'entreprise requis.
+> [!WARNING]
+> **Ne publie pas tant que l'app Meta n'est pas en ligne (*Live*).**
+> En mode *Développement*, les publications faites via l'API (Reels, vidéos, carrousels, posts) restent restreintes aux seuls **admins, développeurs et testeurs** de l'app : le public ne les voit pas (les vues plafonnent typiquement à 0–3, contre plusieurs centaines/milliers en publication manuelle).
+
+1. Dans **Meta for Developers → Paramètres de l'app → Général**, renseigne :
+   - **URL de la Politique de confidentialité** : `https://publication-automatique.onrender.com/privacy`
+   - **URL des conditions de service** : `https://publication-automatique.onrender.com/terms`
+   - **Catégorie** : **Entreprise et Pages** (*Business and Pages*)
+   - Clique **Enregistrer**.
+2. Dans la barre latérale gauche, ouvre **Publier** (*Publish*), descends en bas de la page et passe l'app **En ligne (Live)**. *(Sur les anciennes interfaces, le basculeur se trouve dans la barre supérieure.)*
+3. **Important** : les anciens posts publiés avant le passage en *Live* peuvent rester invisibles ; republie un nouveau post pour vérifier la portée publique.
+
+## 6. Limites à connaître
+
+- **Propres Pages uniquement** : aucune *App Review* nécessaire, **mais le mode *Live* reste obligatoire** pour que le public voie les publications API.
+- **Pages de clients externes** : *App Review* Meta + mode *Live* + vérification d'entreprise requis.
 - **Stories** (`/photo_stories`, `/video_stories`) : pas de légende native ; vidéo 9:16 de 3 à 60 s recommandée.
 - **Programmation (`scheduled_publish_time`)** : timestamp Unix entre **10 minutes et 29 jours** dans le futur (sur `/text`, `/photos/upload`, `/video/upload` et `/reel`).
